@@ -74,6 +74,10 @@ html.tv body { overflow: hidden; }
 .golf.aan i { height: 100%; animation: golf .9s ease-in-out infinite alternate; }
 .golf i:nth-child(2n) { animation-duration: .65s; } .golf i:nth-child(3n) { animation-duration: 1.1s; } .golf i:nth-child(5n) { animation-duration: .5s; }
 @keyframes golf { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+.aftel { align-items: center; text-align: center; gap: 1rem; }
+.aftel .cijfer { font-family: var(--kop); font-size: 9rem; line-height: 14rem; height: 14rem; color: var(--vonk); }
+.aftel .cijfer.tel { font-size: 15rem; animation: plof .9s ease-out; }
+@keyframes plof { from { transform: scale(1.7); opacity: 0; } 30% { transform: scale(1); opacity: 1; } }
 .rondenaam { font-size: var(--maat, 6.4rem); }
 .intro { font-size: 2.1rem; color: var(--mist); }
 .voorwie { align-self: flex-start; background: var(--vonk); color: var(--inkt); padding: .3rem 1rem; border-radius: .6rem; font-size: 1.5rem; font-weight: 800; }
@@ -87,6 +91,16 @@ html.tv body { overflow: hidden; }
 .vak.uit { background: color-mix(in srgb, var(--k) 28%, var(--nacht)); color: var(--papier); }
 .vak.plus .punten { animation: spring .6s ease-out; }
 @keyframes spring { 40% { transform: scale(1.6) rotate(-6deg); } }
+
+#effect { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+#effect:empty { display: none; }
+#effect canvas { width: 100%; height: 100%; display: block; }
+.kruis { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(12 34 51 / .6); animation: weg .3s 1.2s ease-in forwards; }
+.kruis svg { height: 92vh; animation: stempel .32s cubic-bezier(.2, 1.4, .4, 1); }
+.kruis path { fill: none; stroke: var(--papier); stroke-width: 25; stroke-linecap: round; }
+.kruis path + path { stroke: #e3142d; stroke-width: 18; }
+@keyframes stempel { from { transform: scale(2.6) rotate(-14deg); opacity: 0; } }
+@keyframes weg { to { opacity: 0; } }
 
 .lobby { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.5rem; align-items: center; min-height: 0; }
 .lobby h1 { font-size: 4.6rem; }
@@ -142,6 +156,9 @@ html.tv body { overflow: hidden; }
 .rondekeus label { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; font-weight: 600; }
 .rondekeus input { width: 1.4rem; height: 1.4rem; accent-color: var(--vonk); flex: none; }
 .rondekeus small { margin-left: auto; color: var(--mist); }
+.rondekeus h3 { font-size: 1rem; font-weight: 800; color: var(--vonk); margin-top: .4rem; }
+.rondekeus .klaar { display: flex; align-items: center; justify-content: space-between; gap: .7rem; min-height: 2.75rem; color: var(--mist); }
+.rondekeus .klaar button { background: var(--nacht); border-radius: .6rem; padding: .5rem .8rem; min-height: 2.5rem; font-weight: 600; color: var(--papier); }
 .balk { position: fixed; left: 0; right: 0; bottom: 0; background: var(--nacht); border-top: 2px solid var(--lijn); padding: .8rem 1rem max(.8rem, env(safe-area-inset-bottom)); }
 .balk > div { max-width: 34rem; margin: 0 auto; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .7rem; }
 .balk .knop { min-height: 4.4rem; font-size: 1.3rem; }

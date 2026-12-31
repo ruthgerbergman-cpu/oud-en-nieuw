@@ -39,6 +39,7 @@ export function startTeam(code) {
     else if (ander) midden = `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>${geweest ? 'is nu aan de beurt.' : 'is aan de beurt. Blijf opletten!'}</p>`;
     else if (s.fase === 'open') midden = '<h1>Jullie zijn geweest</h1><p>Nu mogen de anderen.</p>';
     else if (s.fase === 'antwoord') { if (s.goedTeam === ik.id) { vol(); midden = '<h1>Goed! +1</h1>'; } else midden = `<h1>${s.goedTeam ? 'Punt voor de ander' : 'Geen punt'}</h1><p>${esc(s.vraag.antwoord)}</p>`; }
+    else if (s.fase === 'aftel') midden = '<h1>Klaar voor het liedje?</h1><p>De knop verschijnt zodra de muziek start.</p>';
     else if (s.fase === 'ronde') midden = `<h1>${esc(s.ronde.naam)}</h1><p>De ronde begint zo. Houd je duim klaar.</p>`;
     else if (s.fase === 'einde') midden = `<h1>${ik.punten === Math.max(...s.teams.map(t => t.punten)) ? 'Gewonnen!' : 'Klaar!'}</h1><p>Eindstand: ${ik.punten} ${ik.punten === 1 ? 'punt' : 'punten'}</p>`;
     else { vol(); midden = '<h1>Jullie doen mee!</h1><p>Leg de telefoon midden in het team en wacht op de quizmaster.</p>'; }

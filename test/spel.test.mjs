@@ -93,6 +93,32 @@ test('nog een rondje: punten tellen door of beginnen op nul, gespeelde rondes bl
   assert.equal(k.teams[0].punten, 0);
 });
 
+test('een gespeelde ronde zit op slot tot de quizmaster hem vrijgeeft', () => {
+  const k = klaar(2); spel.naarLobby(k);
+  assert.equal(spel.start(k, ['k-dieren']), false);
+  assert.equal(k.fase, 'lobby');
+  spel.start(k, ['k-dieren', 'v-sport']);
+  assert.deepEqual(k.stapel.filter(x => x.ronde), [{ ronde: 'v-sport' }]);
+  spel.naarLobby(k); spel.geefVrij(k, 'k-dieren');
+  assert.ok(spel.start(k, ['k-dieren']));
+});
+
+test('liedje: eerst aftellen met de knoppen dicht, dan pas muziek', () => {
+  const k = spel.nieuweKamer('BCDF', 'c', 't');
+  for (const n of ['A', 'B', 'C']) spel.teamErbij(k, n, n);
+  spel.start(k, ['v-muziek']); spel.volgende(k, 1000);
+  assert.deepEqual([k.fase, k.eind, k.speelt], ['aftel', 6000, false]);
+  assert.ok(!spel.druk(k, 1, 2000));
+  assert.doesNotMatch(JSON.stringify(spel.zicht(k, 'tv', 2000)), /ABBA/);
+  assert.ok(!spel.tijdVoorbij(k, 5999));
+  assert.ok(spel.tijdVoorbij(k, 6000));
+  assert.deepEqual([k.fase, k.eind, k.speelt], ['open', null, true]);
+  assert.ok(spel.druk(k, 1, 7000)); spel.fout(k, 8000);
+  assert.deepEqual([k.fase, k.speelt], ['open', true]); // na een fout gaat de muziek zonder aftellen verder
+  spel.toonAntwoord(k); spel.volgende(k, 9000); spel.volgende(k, 9500);
+  assert.deepEqual([k.fase, k.eind, k.speelt], ['open', null, true]); // quizmaster slaat het aftellen over
+});
+
 test('namen: dubbel en leeg worden geweigerd, maximaal zes teams', () => {
   const k = spel.nieuweKamer('BCDF', 'c', 't');
   assert.ok(spel.teamErbij(k, ' Oma ', 'a').team);

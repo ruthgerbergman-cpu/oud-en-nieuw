@@ -1,7 +1,8 @@
 import { app, esc, KLEUR, bewaar, verbind, blijfWakker, meld, tel } from './hulp.js';
-import { geluid, audio, ontgrendel } from './geluid.js';
+import { geluid, audio, ontgrendel, speelDeun } from './geluid.js';
 import { zandloper, zandloperSvg } from './zandloper.js';
 import { vuurwerk } from './vuurwerk.js';
+import { confetti } from './confetti.js';
 import { zoekFragment } from './kies.js';
 
 const BEURT_MS = 20000;
@@ -12,20 +13,31 @@ export function startTv(oud) {
   document.documentElement.classList.add('tv');
   document.documentElement.requestFullscreen?.().catch(() => {});
   let kamer = oud ?? null;
-  app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="over"></div>';
+  app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div>';
   document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) audio.play().catch(() => {}); });
   const lijn = verbind({
     hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel }),
     kamer: b => { kamer = { code: b.code, sleutel: b.sleutel }; bewaar('quiz-tv', kamer); history.replaceState(null, '', '?tv'); },
-    staat: n => { onbekendSinds = 0; vorig = s; s = n; klinkt(); teken(); muziek(); zoekAlvast(lijn); },
+    staat: n => { onbekendSinds = 0; vorig = s; s = n; klinkt(); teken(); muziek(); deuntje(vorig && vorig.code === s.code && vorig.deuntje !== s.deuntje); zoekAlvast(lijn); },
     nee: b => {
       if (b.reden === 'vol') return meld('Het is nu te druk. Probeer het zo nog eens.', 9000);
       onbekendSinds ||= Date.now();
       // De telefoon van de quizmaster zet een verloren kamer terug, dus eerst even wachten.
-      if (Date.now() - onbekendSinds < 12000 && b.reden === 'onbekend') return setTimeout(() => lijn.opnieuw(), 1500);
-      kamer = null; onbekendSinds = 0; s = vorig = null; lijn.opnieuw();
+      if (b.reden === 'onbekend') {
+        if (Date.now() - onbekendSinds > 6000) zoek();
+        return setTimeout(() => { if (kamer) lijn.opnieuw(); }, 1500);
+      }
+      nieuw();
     },
   });
+  // Nooit vanzelf een nieuwe kamer openen: dan zou een lopende quiz kwijtraken.
+  const nieuw = () => { kamer = null; onbekendSinds = 0; s = vorig = null; getekend = ''; lijn.opnieuw(); };
+  function zoek() {
+    if (getekend === 'zoek') return;
+    getekend = 'zoek'; speelDeun(null); audio.pause();
+    document.getElementById('toneel').innerHTML = `<div class="midden"><h1 class="rondenaam" style="--maat:4.6rem">Kamer ${esc(kamer.code)} komt zo terug</h1><p class="intro">Ververs de telefoon van de quizmaster. Die zet de quiz met alle punten terug.</p><div class="rij"><button class="knop" id="nieuwekamer">Toch een nieuwe kamer beginnen</button></div></div>`;
+    document.getElementById('nieuwekamer').onclick = nieuw;
+  }
   requestAnimationFrame(klok);
 }
 
@@ -35,15 +47,40 @@ const kleur = id => KLEUR[team(id)?.kleur ?? 0];
 function klinkt() {
   if (!vorig || vorig.code !== s.code) return;
   if (s.teams.length > vorig.teams.length) geluid.erbij();
+  if (s.i !== vorig.i) document.getElementById('effect').innerHTML = ''; // kruis en confetti horen bij de vorige vraag
   if (s.fase === vorig.fase && s.beurt === vorig.beurt && s.i === vorig.i) return;
-  const uitBeurt = vorig.fase === 'beurt' || vorig.fase === 'tijdom';
-  if (s.fase === 'beurt' && vorig.fase === 'open') geluid.druk(team(s.beurt)?.kleur);
-  else if (s.fase === 'beurt' && vorig.fase === 'beurt') geluid.fout();
-  else if (s.fase === 'tijdom') geluid.hoorn();
-  else if (s.fase === 'antwoord') s.goedTeam ? geluid.goed() : vorig.fase !== 'tijdom' && geluid.fout();
-  else if (s.fase === 'open' && vorig.fase === 'beurt' && uitBeurt) geluid.fout();
+  if (s.fase === 'tijdom') geluid.hoorn();
+  else if (naFout()) { if (vorig.fase === 'beurt') geluid.fout(); kruis(); } // na de hoorn alleen het kruis
+  else if (s.fase === 'beurt') geluid.druk(team(s.beurt)?.kleur);
+  else if (s.fase === 'antwoord') { if (s.goedTeam) { geluid.goed(); feestje(); } else geluid.fout(); }
   else if (s.fase === 'ronde') geluid.ronde();
   else if (s.fase === 'einde') geluid.feest();
+}
+
+const naFout = () => !!vorig && s.i === vorig.i && ['beurt', 'tijdom'].includes(vorig.fase) && !s.goedTeam && ['beurt', 'open', 'antwoord'].includes(s.fase);
+
+function kruis() {
+  const el = document.getElementById('effect');
+  el.innerHTML = '<div class="kruis"><svg viewBox="0 0 100 100"><path d="M20 20 80 80M80 20 20 80"/><path d="M20 20 80 80M80 20 20 80"/></svg></div>';
+  const dit = el.firstChild; setTimeout(() => dit.remove(), 1500);
+}
+function feestje() {
+  const el = document.getElementById('effect');
+  el.innerHTML = '<canvas></canvas>'; confetti(el.firstChild);
+}
+
+// Een deuntje bij vragen zonder muziek, en een spannende variant zolang de zandloper loopt.
+// Elke vraag en elke beurt krijgt een ander deuntje. Stand: 0 uit, 1 zacht, 2 normaal.
+let proefTot = 0;
+function deuntje(nieuweStand = false) {
+  const sterk = [0, .9, 3.6][s.deuntje], wacht = naFout() ? 1.2 : .45;
+  // Kiest de quizmaster vooraf een andere stand, dan laat de tv die even horen.
+  if (nieuweStand && s.fase === 'lobby' && sterk) { proefTot = performance.now() + 5000; setTimeout(deuntje, 5050); }
+  if (!sterk || s.middernacht) speelDeun(null);
+  else if (s.fase === 'open' && !s.vraag.muziek) speelDeun(`denk ${s.i}`, { soort: 'denk', nr: s.i, wacht, sterk });
+  else if (s.fase === 'beurt') speelDeun(`spanning ${s.i} ${s.beurt}`, { soort: 'spanning', nr: s.i + s.geweest.length, wacht, sterk });
+  else if (s.fase === 'lobby' && performance.now() < proefTot) speelDeun('proef', { soort: 'denk', sterk });
+  else speelDeun(null);
 }
 
 function muziek() {
@@ -96,6 +133,7 @@ const TONEEL = {
       <div class="qr">${qr(basis)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div></div></div>`;
   },
   ronde: () => `${regel()}<div class="midden"><p class="voorwie">${s.ronde.doel === 'k' ? 'Voor de kinderen' : 'Voor de volwassenen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p></div>`,
+  aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p></div>`,
   open: () => {
     const v = s.vraag, namen = s.teams.filter(t => !s.geweest.includes(t.id)).map(t => esc(t.naam));
     return `${regel()}<div class="midden">${emoji(v)}${v.muziek ? `<div class="golf${s.speelt && s.fragment ? ' aan' : ''}">${'<i></i>'.repeat(16)}</div>` : ''}<h1 class="vraag${langer(v.tekst, 70)}">${esc(v.tekst)}</h1>${opties(v)}
@@ -171,6 +209,13 @@ function klok() {
     const el = document.getElementById('klok');
     zandloper(el, (s.eind - performance.now()) / BEURT_MS); el?.classList.toggle('haast', sec <= 5);
   } else if (s.fase === 'tijdom') { tel(0); zandloper(document.getElementById('klok'), 0); }
+  if (s.fase === 'aftel' && s.eind != null) {
+    const el = document.getElementById('aftel'), sec = Math.max(1, Math.ceil((s.eind - performance.now()) / 1000));
+    if (el && sec <= 3 && el.textContent !== String(sec)) {
+      el.textContent = sec; el.classList.remove('tel'); void el.offsetWidth; el.classList.add('tel');
+      if (!s.middernacht) geluid.aftel();
+    }
+  }
   if (s.middernacht && jaar && document.getElementById('nachttel')) {
     const sec = Math.ceil((new Date(jaar, 0, 1) - Date.now()) / 1000);
     if (sec === laatsteNacht) return;
