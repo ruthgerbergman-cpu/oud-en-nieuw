@@ -139,6 +139,7 @@ html.tv body { overflow: hidden; }
 /* Quizmaster */
 .meester { min-height: 100%; max-width: 36rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1rem 11rem; display: grid; gap: 1rem; align-content: start; }
 .meester header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--mist); font-weight: 600; }
+.terug { min-height: 2.75rem; padding: .4rem .9rem; border-radius: .7rem; background: var(--paneel); border: 2px solid var(--lijn); color: var(--papier); font-weight: 800; }
 .meester section { background: var(--paneel); border-radius: 1rem; padding: 1rem; display: grid; gap: .8rem; }
 .meester h2 { font-size: 1.35rem; }
 .meester .vr { font-size: 1.3rem; font-weight: 600; }
@@ -157,6 +158,8 @@ html.tv body { overflow: hidden; }
 .keuze.vier { grid-template-columns: 1fr 1fr; }
 .keuze button { padding: .8rem .3rem; border-radius: .7rem; background: var(--nacht); border: 2px solid var(--lijn); font-weight: 800; }
 .keuze button[aria-pressed="true"] { background: var(--vonk); border-color: var(--vonk); color: var(--inkt); }
+.rondekeus h2 { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; }
+.rondekeus h2 button { font: 600 1rem var(--tekst, inherit); min-height: 2.5rem; padding: .4rem .8rem; border-radius: .6rem; background: var(--nacht); color: var(--papier); }
 .rondekeus label { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; font-weight: 600; }
 .rondekeus input { width: 1.4rem; height: 1.4rem; accent-color: var(--vonk); flex: none; }
 .rondekeus small { margin-left: auto; color: var(--mist); }
@@ -177,6 +180,7 @@ html.tv body { overflow: hidden; }
 .meester .aw.woord { padding: 1.4rem 1rem; text-align: center; }
 .meester .aw.woord b { font-family: var(--kop); font-weight: 400; font-size: 2rem; overflow-wrap: anywhere; }
 .meester .aw.woord small { font-size: 1.05rem; }
+.meester .rij .knop { flex: 1; padding-inline: .5rem; }
 .meester .let { background: var(--vonk); color: var(--inkt); }
 details summary { font-weight: 800; cursor: pointer; min-height: 2.5rem; display: flex; align-items: center; }
 details[open] { display: grid; gap: .7rem; }

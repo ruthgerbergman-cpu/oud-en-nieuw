@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as spel from '../lib/spel.mjs';
 import { RONDES, rondeLijst, vraagVan } from '../lib/vragen.mjs';
 import { kies } from '../public/kies.js';
+import FRAGMENTEN from '../lib/fragmenten.mjs';
+import BEGIN from '../lib/begin.mjs';
 
 function klaar(n, ronde = 'k-dieren') {
   const k = spel.nieuweKamer('BCDF', 'c', 't');
@@ -241,4 +243,63 @@ test('fragment: kiest het origineel en geen karaoke', () => {
   const lijst = [r('Karaoke Hits', 'Africa'), r('TOTO', 'Africa (Live)'), r('TOTO', 'Africa')];
   assert.equal(kies(lijst, { artiest: 'Toto', titel: 'Africa' }).trackName, 'Africa');
   assert.equal(kies([r('X', 'Africa')], { artiest: 'Toto', titel: 'Africa' }), null);
+});
+
+test('de quizmaster kan altijd terug naar de rondes en daarna verder waar hij was', () => {
+  // Per fase: hoe je er komt, en waar je na "verder" weer begint.
+  const naar = {
+    ronde: [['v-sport'], () => {}, 'ronde'],
+    aftel: [['v-muziek'], k => spel.volgende(k, 0), 'aftel'],
+    open: [['v-sport'], k => spel.volgende(k, 0), 'open'],
+    lied: [['v-muziek'], k => { spel.volgende(k, 0); spel.volgende(k, 0); }, 'aftel'],
+    beurt: [['v-sport'], k => { spel.volgende(k, 0); spel.druk(k, 2, 0); }, 'beurt'],
+    tijdom: [['v-sport'], k => { spel.volgende(k, 0); spel.druk(k, 2, 0); spel.tijdVoorbij(k, 20000); }, 'beurt'],
+    antwoord: [['v-sport'], k => { spel.volgende(k, 0); spel.toonAntwoord(k); }, 'antwoord'],
+    opdracht: [['v-hints'], k => spel.volgende(k, 0), 'opdracht'],
+    doen: [['v-hints'], k => { spel.volgende(k, 0); spel.volgende(k, 0); }, 'opdracht'],
+    oordeel: [['a-groep'], k => { spel.volgende(k, 0); spel.volgende(k, 0); spel.klaar(k); }, 'oordeel'],
+  };
+  for (const [naam, [rondes, doe, straks]] of Object.entries(naar)) {
+    const k = spel.nieuweKamer('BCDF', 'c', 't');
+    spel.teamErbij(k, 'A', 'a'); spel.teamErbij(k, 'B', 'b');
+    spel.start(k, [...rondes, 'v-eten', 'v-voetbal']); spel.punt(k, 1, 1); doe(k);
+    const { i, geweest } = k, vraag = spel.huidigeVraag(k)?.id;
+    spel.naarLobby(k); spel.naarLobby(k); // twee keer tikken mag niets kapotmaken
+    assert.deepEqual([k.fase, k.eind, k.speelt, k.teams[0].punten], ['lobby', null, false, 1], naam);
+    assert.deepEqual(spel.zicht(k, 'meester', 0).pauze.straks, ['v-eten', 'v-voetbal'], naam);
+    spel.verder(k, 50000);
+    assert.deepEqual([k.fase, k.i, spel.huidigeVraag(k)?.id, k.geweest, k.pauze], [straks, i, vraag, geweest, null], naam);
+    if (straks === 'beurt') assert.deepEqual([k.beurt, k.eind], [2, 70000]); // weer 20 seconden
+    for (let n = 0; n < 400 && k.fase !== 'einde'; n++) { if (k.fase === 'open') spel.toonAntwoord(k); else if (k.beurt) { if (k.fase === 'opdracht') spel.volgende(k, 0); spel.fout(k, 0); } else spel.volgende(k, 0); }
+    assert.equal(k.fase, 'einde', naam);
+  }
+});
+
+test('andere rondes kiezen halverwege: de punten en het slot blijven, de pauze vervalt', () => {
+  const k = klaar(2, 'v-sport');
+  spel.druk(k, 1, 0); spel.goed(k); spel.naarLobby(k);
+  assert.ok(!spel.start(k, ['v-sport'], true)); // al gespeeld
+  assert.ok(spel.start(k, ['v-eten'], true));
+  assert.deepEqual([k.fase, k.pauze, k.teams[0].punten, k.gespeeld], ['ronde', null, 1, ['v-sport', 'v-eten']]);
+  while (k.fase !== 'einde') { spel.volgende(k); if (k.fase === 'open') spel.toonAntwoord(k); }
+  spel.naarLobby(k);
+  assert.equal(k.pauze, null); // na het einde valt er niets te hervatten
+});
+
+test('een team dat tijdens de pauze vertrekt, houdt het spel niet tegen', () => {
+  const k = klaar(3, 'v-sport');
+  spel.druk(k, 2, 0); spel.naarLobby(k); spel.teamWeg(k, 2, 0); spel.verder(k, 0);
+  assert.deepEqual([k.fase, k.beurt], ['open', null]);
+  const h = doe(3, 'v-hints');
+  spel.naarLobby(h); spel.teamWeg(h, 1, 0); spel.verder(h, 0);
+  assert.deepEqual([h.fase, h.beurt], ['opdracht', 2]);
+});
+
+test('begin van de liedjes: een bestaand fragment en een stuk van minstens 7 seconden', () => {
+  const liedjes = new Set(RONDES.filter(r => r.doel === 'v').flatMap(r => r.vragen).filter(v => v.muziek).map(v => `${v.muziek.artiest}|${v.muziek.titel}`));
+  for (const [naam, b] of Object.entries(BEGIN)) {
+    assert.ok(liedjes.has(naam) && FRAGMENTEN[naam], naam);
+    assert.ok(b.van >= 0 && b.tot - b.van >= 7 && b.tot <= 29.7 && (b.refrein ?? 0) < 27, naam);
+    if (b.url) assert.match(b.url, /^https:\/\/audio-ssl\.itunes\.apple\.com\/.+\.m4a$/, naam);
+  }
 });

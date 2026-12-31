@@ -9,7 +9,7 @@ export function startMeester(code, claim) {
     hallo: () => ({ t: 'hallo', rol: 'meester', code, sleutel, claim, kopie: lees(plek) ?? undefined }),
     staat: n => {
       if (!s) history.replaceState(null, '', `?r=${code}&m`);
-      if (s && s.fase !== 'lobby' && n.fase === 'lobby') { gekozen = null; door = true; } // nieuw rondje: kies verse rondes
+      if ((!s || s.fase !== 'lobby') && n.fase === 'lobby') { gekozen = n.pauze?.straks.length ? new Set(n.pauze.straks) : null; if (s) door = true; } // wat nog zou komen staat al aangevinkt, anders een vers voorstel
       s = n; bewaar(plek, s.kopie); teken();
     },
     nee: b => {
@@ -45,15 +45,16 @@ export function startMeester(code, claim) {
     <button data-p="-1" data-t="${t.id}" aria-label="Punt eraf bij ${esc(t.naam)}">−</button><span class="p">${t.punten}</span><button data-p="1" data-t="${t.id}" aria-label="Punt erbij voor ${esc(t.naam)}">+</button>
     ${s.fase === 'lobby' || !t.er ? `<button data-weg="${t.id}" aria-label="${esc(t.naam)} verwijderen">${weg === t.id ? '?' : '×'}</button>` : ''}</div>`).join('') : '<p>Nog geen teams. Laat ze de grote code op de tv scannen.</p>'}</section>`;
 
+  const WAT = { hints: 'beurt', groep: 'opdracht' };
   const standen = () => `<div class="keuze vier">${['Uit', 'Zacht', 'Normaal', 'Hard'].map((t, i) => `<button data-deuntje="${i}" aria-pressed="${s.deuntje === i}">${t}</button>`).join('')}</div>`;
 
   function lobby() {
     if (!gekozen) zet(doel);
     const n = aan().length, l = vers(), klaar = lijst().filter(r => !l.includes(r)), min = aan().reduce((a, r) => a + r.aantal * (r.doe === 'groep' ? 3 : 1.4), 0);
     const rij = r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}>${esc(r.naam)}<small>${r.doe === 'groep' ? `${r.aantal} opdrachten` : r.doe ? `${r.aantal || 3} beurten` : doel === 's' ? (r.doel === 'k' ? 'kinderen' : 'volwassenen') : `${r.aantal} vragen`}</small></label>`;
-    return `${tvMelding()}<section><h2>Voor wie is de quiz?</h2><div class="keuze">${[['k', 'Kinderen'], ['v', 'Volwassenen'], ['s', 'Samen']].map(([d, t]) => `<button data-doel="${d}" aria-pressed="${doel === d}">${t}</button>`).join('')}</div>
+    return `${tvMelding()}${pauze()}<section><h2>Voor wie is de quiz?</h2><div class="keuze">${[['k', 'Kinderen'], ['v', 'Volwassenen'], ['s', 'Samen']].map(([d, t]) => `<button data-doel="${d}" aria-pressed="${doel === d}">${t}</button>`).join('')}</div>
       ${doel === 's' ? '<p>Een kinderronde en een volwassenenronde wisselen elkaar af.</p>' : ''}</section>
-      <section class="rondekeus"><h2>Rondes</h2>${l.length ? '' : '<p>Alles is gespeeld. Geef hieronder een ronde vrij om hem nog eens te doen.</p>'}
+      <section class="rondekeus"><h2>Rondes${n ? ' <button data-wis>Alles uit</button>' : ''}</h2>${l.length ? '' : '<p>Alles is gespeeld. Geef hieronder een ronde vrij om hem nog eens te doen.</p>'}
       ${l.filter(r => !muziek(r) && !r.doe).map(rij).join('')}${l.some(muziek) ? `<h3>Muziekrondes</h3>${l.filter(muziek).map(rij).join('')}` : ''}
       ${l.some(r => r.doe) ? `<h3>Doe-rondes</h3>${l.filter(r => r.doe).map(rij).join('')}<p>Deze komen tussen de andere rondes in. Je kunt ze vaker kiezen, want er komen steeds nieuwe opdrachten.</p>` : ''}
       ${klaar.length ? `<h3>Al gespeeld, op slot</h3>${klaar.map(r => `<div class="klaar"><s>${esc(r.naam)}</s><button data-vrij="${r.id}">${weg === r.id ? 'Zeker?' : 'Vrijgeven'}</button></div>`).join('')}` : ''}</section>
@@ -62,7 +63,11 @@ export function startMeester(code, claim) {
       <div class="balk"><div><button class="knop hoofd" data-doe="start"${s.teams.length && n ? '' : ' disabled'}>${!s.teams.length ? 'Wacht op teams' : n ? `Start: ${n} ${n === 1 ? 'ronde' : 'rondes'}, ± ${Math.max(5, Math.round(min / 5) * 5)} min` : 'Kies een ronde'}</button></div></div>`;
   }
 
-  const tvMelding = () => (s.tvOud ? `<section class="let"><h2>De tv heeft de nieuwste versie nog niet</h2><p>Ververs de pagina op de tv (F5) en klik op “Verder met de quiz”. De punten blijven staan. Daarna werkt ook alles wat nieuw is, zoals de doe-rondes.</p></section>`
+  // De quizmaster is midden in een ronde teruggegaan. Eén tik en het spel gaat verder waar het was.
+  const pauze = () => (!s.pauze ? '' : `<section><h2>${esc(s.pauze.naam)} staat op pauze</h2><p>${s.pauze.vraag ? `Jullie waren bij ${WAT[s.pauze.doe] ?? 'vraag'} ${s.pauze.vraag} van ${s.pauze.aantal}.` : 'Deze ronde moest nog beginnen.'} Kies hieronder andere rondes, of ga verder.</p>
+    <button class="knop" data-doe="verder">Ga verder waar je was</button></section>`);
+
+  const tvMelding = () => (s.tvOud ? `<section class="let"><h2>De tv heeft de nieuwste versie nog niet</h2><p>Ververs de pagina op de tv (F5) en klik op “Verder met de quiz”. De punten blijven staan. Daarna klinkt na elk antwoord ook het refrein.</p></section>`
     : !s.tvEr ? '<section class="let"><h2>De tv is niet verbonden</h2><p>Open de quiz op de tv en klik op “Verder met de quiz”.</p></section>' : '');
 
   // Kaart en knoppen van een doe-opdracht.
@@ -90,7 +95,7 @@ export function startMeester(code, claim) {
         <section><p class="vr">${v.emoji ?? ''} ${esc(v.titel ?? v.tekst)}</p>${v.opties ? `<p>${v.opties.map((o, i) => `${'ABCD'[i]}: ${esc(o)}`).join('<br>')}</p>` : ''}
         <div class="aw"><b>${esc(v.antwoord)}</b>${v.noot && v.doe !== 'groep' ? `<small>${esc(v.noot)}</small>` : ''}</div>
         ${s.fase === 'antwoord' && s.winnaars.length ? `<p>5 punten voor ${s.teams.filter(x => s.winnaars.includes(x.id)).map(x => esc(x.naam)).join(' en ')}.</p>` : ''}
-        ${s.fase === 'aftel' ? '<p>De tv telt af: 3, 2, 1. Daarna start het liedje en gaan de knoppen open.</p>' : v.muziek ? (s.fragment === 'mist' ? '<p>Dit fragment is niet gevonden. Zing het zelf, of sla de vraag over.</p>' : s.fragment === 'zoekt' ? '<p>Fragment wordt opgezocht…</p>' : `<div class="rij"><button class="knop" data-muziek="${s.speelt ? 0 : 1}">${s.speelt ? 'Muziek stoppen' : 'Muziek aan'}</button><button class="knop" data-muziek="opnieuw">Vanaf het begin</button></div>`) : s.fase === 'antwoord' ? '' : `<button class="knop" data-deuntje="${s.deuntje ? 0 : vorigeStand}">${s.deuntje ? 'Zet quizmuziekje uit' : 'Zet quizmuziekje aan'}</button>`}</section>`;
+        ${s.fase === 'aftel' ? '<p>De tv telt af: 3, 2, 1. Daarna start het liedje en gaan de knoppen open.</p>' : v.muziek ? (s.fragment === 'mist' ? '<p>Dit fragment is niet gevonden. Zing het zelf, of sla de vraag over.</p>' : s.fragment === 'zoekt' ? '<p>Fragment wordt opgezocht…</p>' : `<div class="rij"><button class="knop" data-muziek="${s.speelt ? 0 : 1}">${s.speelt ? 'Muziek stoppen' : 'Muziek aan'}</button><button class="knop" data-muziek="opnieuw">Vanaf het begin</button></div>${s.stuk && s.fase === 'open' && !s.refrein ? '<button class="knop" data-muziek="refrein">Hint: speel het refrein</button>' : ''}`) : s.fase === 'antwoord' ? '' : `<button class="knop" data-deuntje="${s.deuntje ? 0 : vorigeStand}">${s.deuntje ? 'Zet quizmuziekje uit' : 'Zet quizmuziekje aan'}</button>`}</section>`;
       balk = inBeurt ? `<button class="knop nee" data-doe="fout">Fout</button>${v.max === 2 ? '<button class="knop half" data-doe="goed" data-punten="1">Eén goed<small>1 punt</small></button><button class="knop ja" data-doe="goed" data-punten="2">Allebei<small>2 punten</small></button>' : '<button class="knop ja" data-doe="goed">Goed</button>'}`
         : s.fase === 'aftel' ? '<button class="knop hoofd" data-doe="volgende">Nu starten</button>'
         : s.fase === 'open' ? '<button class="knop" data-doe="onthul">Niemand weet het</button>'
@@ -98,13 +103,12 @@ export function startMeester(code, claim) {
     }
     return `${tvMelding()}${kaart}${ploegen()}<section><details${open ? ' open' : ''}><summary>Meer</summary>
       <button class="knop" data-nacht="${s.middernacht ? 0 : 1}">${s.middernacht ? 'Terug naar de quiz' : 'Aftellen naar middernacht op tv'}</button>
-      <p>Quizmuziekje op de tv. Regelt ook de muziek onder de opdrachten.</p>${standen()}
-      ${s.fase === 'einde' ? '' : `<button class="knop" data-stop>${weg === 'stop' ? 'Zeker? Tik nog een keer' : 'Quiz stoppen'}</button>`}</details></section><div class="balk"><div>${balk}</div></div>`;
+      <p>Quizmuziekje op de tv. Regelt ook de muziek onder de opdrachten.</p>${standen()}</details></section><div class="balk"><div>${balk}</div></div>`;
   }
 
   let staatEr = '';
   function teken() {
-    const html = `<div class="meester"><header><span>Kamer ${esc(code)}</span><span>${s.ronde ? `Ronde ${s.ronde.nr}/${s.ronde.van}${s.vraag ? `, ${{ hints: 'beurt', groep: 'opdracht' }[s.vraag.doe] ?? 'vraag'} ${s.vraag.nr}/${s.ronde.aantal}` : ''}` : ''}</span></header>${s.fase === 'lobby' ? lobby() : spel()}</div>`;
+    const html = `<div class="meester"><header>${s.fase === 'lobby' ? `<span>Kamer ${esc(code)}</span>` : '<button class="terug" data-doe="lobby">Rondes kiezen</button>'}<span>${s.ronde ? `Ronde ${s.ronde.nr}/${s.ronde.van}${s.vraag ? `, ${WAT[s.vraag.doe] ?? 'vraag'} ${s.vraag.nr}/${s.ronde.aantal}` : ''}` : ''}</span></header>${s.fase === 'lobby' ? lobby() : spel()}</div>`;
     // Niets veranderd? Dan het scherm met rust laten, anders kan een tik van de quizmaster verloren gaan.
     if (html !== staatEr) {
       const y = scrollY;
@@ -133,11 +137,11 @@ export function startMeester(code, claim) {
     else if (d.door) { door = d.door === '1'; teken(); }
     else if (d.p) lijn.zend({ t: 'punt', team: +d.t, d: +d.p });
     else if (d.weg) { if (zeker(+d.weg)) lijn.zend({ t: 'teamweg', team: +d.weg }); else meld('Tik nog een keer om dit team te verwijderen.'); }
-    else if (d.muziek) lijn.zend({ t: 'muziek', aan: d.muziek !== '0', opnieuw: d.muziek === 'opnieuw' });
+    else if (d.muziek) lijn.zend({ t: 'muziek', aan: d.muziek !== '0', opnieuw: d.muziek === 'opnieuw', refrein: d.muziek === 'refrein' });
     else if (d.deuntje) { if (s.deuntje) vorigeStand = s.deuntje; lijn.zend({ t: 'deuntje', stand: +d.deuntje }); }
     else if (d.vrij) { if (zeker(d.vrij)) lijn.zend({ t: 'vrij', ronde: d.vrij }); }
     else if (d.nacht) lijn.zend({ t: 'middernacht', aan: d.nacht === '1' });
-    else if ('stop' in d && zeker('stop')) lijn.zend({ t: 'lobby' });
+    else if ('wis' in d) { gekozen.clear(); teken(); }
   });
   app.addEventListener('change', e => {
     const id = e.target.dataset?.ronde; if (!id) return;

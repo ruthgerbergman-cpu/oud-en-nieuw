@@ -101,17 +101,33 @@ function deuntje(proef = false) {
 // Bij een liedjesvraag klinkt het fragment. Onder een doe-opdracht klinken bekende refreinen, achter elkaar door.
 let spoor = 0;
 const volgendSpoor = () => { if (s?.fase === 'doen' && spoor < 9) { spoor++; muziek(); } };
-audio.addEventListener('ended', volgendSpoor); audio.addEventListener('error', volgendSpoor);
+audio.addEventListener('ended', () => { volgendSpoor(); if (s?.fase === 'open' && zonderTitel() && audio.duration > s.stuk.van + 2) { audio.currentTime = s.stuk.van; muziek(); } });
+audio.addEventListener('error', volgendSpoor); audio.addEventListener('timeupdate', herhaal);
+
+// s.stuk = { url, van, tot, refrein }: het liedje begint op een stuk zonder de titel en blijft dat herhalen.
+// Na het antwoord, of als de quizmaster erom vraagt, volgt het refrein waarin je de titel hoort.
+const vooraf = new Audio(); vooraf.preload = 'auto'; // haalt dat refrein alvast op
+const zonderTitel = () => !!s?.stuk && s.fase !== 'antwoord' && !s.refrein;
+function herhaal() {
+  if (!s?.speelt || audio.paused || !zonderTitel() || s.fase !== 'open') return;
+  const { van, tot } = s.stuk;
+  if (audio.currentTime >= tot) audio.currentTime = van;
+  audio.volume = Math.min(1, Math.max(0, (tot - audio.currentTime) / .7), Math.max(.05, (audio.currentTime - van) / .5)); // zacht in en uit
+}
 function muziek() {
   const doe = s.fase === 'opdracht' || s.fase === 'doen';
   if (s.fase !== 'doen') spoor = 0;
-  const url = doe ? s.reeks[spoor % s.reeks.length] : s.vraag?.muziek ? s.fragment : null, keer = doe ? `doe ${s.i} ${spoor}` : String(s.herstart);
+  const url = doe ? s.reeks[spoor % s.reeks.length] : !s.vraag?.muziek ? null : zonderTitel() ? s.stuk.url : s.fragment;
+  const keer = doe ? `doe ${s.i} ${spoor}` : `${s.herstart} ${zonderTitel()}`;
+  if (url && zonderTitel() && !vooraf.src.endsWith(s.fragment)) vooraf.src = s.fragment;
   if (!url) { audio.pause(); return; }
   if (audio.dataset.url !== url || audio.dataset.keer !== keer) {
-    if (audio.dataset.url !== url) audio.src = url; else audio.currentTime = 0;
+    if (audio.dataset.url !== url) audio.src = url;
+    audio.currentTime = doe || !s.stuk ? 0 : zonderTitel() ? s.stuk.van : s.stuk.refrein;
     audio.dataset.url = url; audio.dataset.keer = keer;
   }
-  audio.volume = doe ? [0, .2, .5, 1][s.deuntje] : 1; // zachter onder een opdracht, anders versta je elkaar niet
+  if (doe) audio.volume = [0, .2, .5, 1][s.deuntje]; // zachter onder een opdracht, anders versta je elkaar niet
+  else if (!zonderTitel() || s.fase !== 'open') audio.volume = 1;
   if (s.speelt && !s.middernacht && audio.volume) audio.play().catch(e => { if (e.name === 'NotAllowedError') meld('Klik één keer op dit scherm om de muziek te horen.', 8000); });
   else audio.pause();
 }
@@ -153,7 +169,7 @@ const TONEEL = {
   lobby: () => {
     const basis = `${location.origin}/?r=${s.code}`;
     return `<div class="lobby"><div><h1>Oud &amp; nieuw quiz</h1><div class="stappen">
-      <p>${s.meester ? 'De quizmaster is binnen en start zo de quiz.' : '<b>Quizmaster:</b> scan de kleine code. Daarna verdwijnt hij.'}</p>
+      <p>${s.meester ? s.tussen ? 'De quizmaster kiest de volgende rondes.' : 'De quizmaster is binnen en start zo de quiz.' : '<b>Quizmaster:</b> scan de kleine code. Daarna verdwijnt hij.'}</p>
       <p><b>Teams:</b> scan de grote code met één telefoon per team.</p>
       <p><b>Drukken</b> is 20 seconden overleggen en antwoorden. Fout? Dan mag de tegenpartij.</p></div></div>
       <div class="qrs">${s.meester ? '' : `<div class="qr klein">${qr(`${basis}&m=${s.claim}`)}<span>Quizmaster</span></div>`}
@@ -202,7 +218,7 @@ function teken() {
   const el = document.getElementById('toneel');
   const vlak = s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;
@@ -245,6 +261,7 @@ let laatsteNacht = -1;
 function klok() {
   requestAnimationFrame(klok);
   if (!s) return;
+  herhaal();
   if (s.eind != null && (s.fase === 'beurt' || s.fase === 'doen')) {
     const sec = tel(s.eind, n => { if (n <= 5 && n > 0) geluid.tik(); });
     const el = document.getElementById('klok');
