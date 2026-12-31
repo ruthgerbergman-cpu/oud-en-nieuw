@@ -31,7 +31,7 @@ export function startTv(oud) {
       onbekendSinds ||= Date.now();
       // De telefoon van de quizmaster zet een verloren kamer terug, dus eerst even wachten.
       if (b.reden === 'onbekend') {
-        if (Date.now() - onbekendSinds > 6000) zoek();
+        if (!s || Date.now() - onbekendSinds > 6000) zoek(); // staat er nog niets op het scherm, dan meteen uitleg
         return setTimeout(() => { if (kamer) lijn.opnieuw(); }, 1500);
       }
       nieuw();
@@ -42,7 +42,7 @@ export function startTv(oud) {
   function zoek() {
     if (getekend === 'zoek') return;
     getekend = 'zoek'; speelDeun(null); audio.pause();
-    document.getElementById('toneel').innerHTML = `<div class="midden"><h1 class="rondenaam" style="--maat:4.6rem">Kamer ${esc(kamer.code)} komt zo terug</h1><p class="intro">Ververs de telefoon van de quizmaster. Die zet de quiz met alle punten terug.</p><div class="rij"><button class="knop" id="nieuwekamer">Toch een nieuwe kamer beginnen</button></div></div>`;
+    document.getElementById('toneel').innerHTML = `<div class="midden"><h1 class="rondenaam" style="--maat:4.6rem">Kamer ${esc(kamer.code)} komt zo terug</h1><p class="intro">Open de quiz op de telefoon van de quizmaster en ververs de pagina. Dan komt alles terug, ook de punten.</p><div class="rij"><button class="knop" id="nieuwekamer">Toch een nieuwe kamer beginnen</button></div></div>`;
     document.getElementById('nieuwekamer').onclick = nieuw;
   }
   requestAnimationFrame(klok);
