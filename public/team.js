@@ -3,7 +3,7 @@ import { mijnSleutel } from './app.js';
 
 export function startTeam(code) {
   const sleutel = mijnSleutel();
-  let naam, s = null, lijn, tijd, was = '';
+  let naam, s = null, lijn, tijd, was = '', gedrukt = null;
   const ga = () => { lijn = verbind({ hallo: () => ({ t: 'hallo', rol: 'team', code, sleutel, naam }), staat, nee, dicht }); };
 
   function nee(b) {
@@ -27,6 +27,8 @@ export function startTeam(code) {
 
   function staat(n) {
     s = n;
+    // Ging de druk verloren doordat de wifi haperde, dan sturen we hem alsnog.
+    if (s.fase !== 'open' || s.i !== gedrukt) gedrukt = null; else lijn.zend({ t: 'druk' });
     const ik = s.teams.find(t => t.id === s.ik);
     if (!ik) return;
     const k = KLEUR[ik.kleur], ander = s.beurt && s.beurt !== ik.id ? s.teams.find(t => t.id === s.beurt) : null;
@@ -57,7 +59,7 @@ export function startTeam(code) {
       app.innerHTML = `<div class="team" style="--vlak:${vlak};--op:${op}"><header><span>${esc(ik.naam)}</span><b>${ik.punten}</b></header><main>${midden}</main><footer>${onder}</footer></div>`;
       const b = document.getElementById('b');
       if (b) {
-        const druk = e => { e.preventDefault(); b.classList.add('in'); lijn.zend({ t: 'druk' }); navigator.vibrate?.(40); };
+        const druk = e => { e.preventDefault(); b.classList.add('in'); gedrukt = s.i; lijn.zend({ t: 'druk' }); navigator.vibrate?.(40); };
         b.addEventListener('pointerdown', druk);
         b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') druk(e); });
       }

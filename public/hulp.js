@@ -34,17 +34,19 @@ function vernieuwt(versie) {
 
 // Verbinding die zichzelf herstelt. hallo() levert het eerste bericht. bijwerken: mag de pagina zichzelf vernieuwen?
 export function verbind({ hallo, staat, nee, kamer, dicht, bijwerken = true }) {
-  let ws, gestopt = false, poging = 0, laatst = 0, balk;
+  let ws, gestopt = false, poging = 0, laatst = 0, gevraagd = 0, begonnen = 0, balk;
   const toonBalk = aan => {
     if (aan && !balk) { balk = document.createElement('div'); balk.className = 'verbroken'; balk.textContent = 'Verbinding kwijt. We proberen het opnieuw.'; document.body.append(balk); }
     if (!aan && balk) { balk.remove(); balk = null; }
   };
   const open = () => {
     if (gestopt) return;
+    begonnen = Date.now(); gevraagd = 0;
     const deze = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`);
     deze.onopen = () => { laatst = Date.now(); deze.send(JSON.stringify({ ...hallo(), versie: VERSIE })); };
     deze.onmessage = e => {
       laatst = Date.now();
+      toonBalk(false);
       const b = JSON.parse(e.data);
       if (b.t === 'staat') { if (bijwerken && vernieuwt(b.s.versie)) return; poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
       else if (b.t === 'kamer') kamer?.(b);
@@ -60,10 +62,16 @@ export function verbind({ hallo, staat, nee, kamer, dicht, bijwerken = true }) {
   };
   const zend = b => { if (ws?.readyState === 1) ws.send(JSON.stringify(b)); };
   const opnieuw = () => { const oud = ws; ws = null; oud?.close(); poging = Math.max(1, poging); open(); };
+  // Hapert de wifi, dan blijft een dode verbinding gewoon open staan. Daarom vragen we elke 2 seconden of
+  // de server er nog is. Komt er geen antwoord, dan maken we meteen een nieuwe verbinding.
   setInterval(() => {
-    if (gestopt || ws?.readyState !== 1) return;
-    if (Date.now() - laatst > 25000) opnieuw(); else zend({ t: 'ping' });
-  }, 10000);
+    if (gestopt || !ws) return;
+    const nu = Date.now();
+    if (ws.readyState === 0) { if (nu - begonnen > 8000) { toonBalk(true); opnieuw(); } return; }
+    if (ws.readyState !== 1) return;
+    if (gevraagd && laatst < gevraagd) { if (nu - gevraagd > 3500) { toonBalk(true); opnieuw(); } return; }
+    gevraagd = nu; zend({ t: 'ping' });
+  }, 2000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || gestopt || ws?.readyState !== 1) return;
     const voor = laatst; zend({ t: 'ping' });

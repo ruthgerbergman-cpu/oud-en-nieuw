@@ -67,7 +67,7 @@ export function startMeester(code, claim) {
   const pauze = () => (!s.pauze ? '' : `<section><h2>${esc(s.pauze.naam)} staat op pauze</h2><p>${s.pauze.vraag ? `Jullie waren bij ${WAT[s.pauze.doe] ?? 'vraag'} ${s.pauze.vraag} van ${s.pauze.aantal}.` : 'Deze ronde moest nog beginnen.'} Kies hieronder andere rondes, of ga verder.</p>
     <button class="knop" data-doe="verder">Ga verder waar je was</button></section>`);
 
-  const tvMelding = () => (s.tvOud ? `<section class="let"><h2>De tv heeft de nieuwste versie nog niet</h2><p>Ververs de pagina op de tv (F5) en klik op “Verder met de quiz”. De punten blijven staan. Daarna klinkt na elk antwoord ook het refrein.</p></section>`
+  const tvMelding = () => (s.tvOud ? `<section class="let"><h2>De tv heeft de nieuwste versie nog niet</h2><p>Ververs de pagina op de tv (F5) en klik op “Verder met de quiz”. De punten blijven staan.</p></section>`
     : !s.tvEr ? '<section class="let"><h2>De tv is niet verbonden</h2><p>Open de quiz op de tv en klik op “Verder met de quiz”.</p></section>' : '');
 
   // Kaart en knoppen van een doe-opdracht.
