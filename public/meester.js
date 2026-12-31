@@ -3,12 +3,13 @@ import { mijnSleutel } from './app.js';
 
 export function startMeester(code, claim) {
   const sleutel = mijnSleutel(), plek = `quiz-kopie-${code}`;
-  let s = null, doel = 's', gekozen = null, tijd, open = false, weg = null;
+  let s = null, doel = 's', gekozen = null, door = true, tijd, open = false, weg = null;
   blijfWakker();
   const lijn = verbind({
     hallo: () => ({ t: 'hallo', rol: 'meester', code, sleutel, claim, kopie: lees(plek) ?? undefined }),
     staat: n => {
       if (!s) history.replaceState(null, '', `?r=${code}&m`);
+      if (s && s.fase !== 'lobby' && n.fase === 'lobby') { gekozen = null; door = true; } // nieuw rondje: kies verse rondes
       s = n; bewaar(plek, s.kopie); teken();
     },
     nee: b => {
@@ -23,13 +24,13 @@ export function startMeester(code, claim) {
     const k = s.rondes.filter(r => r.doel === 'k'), v = s.rondes.filter(r => r.doel === 'v');
     if (doel === 'k') return k;
     if (doel === 'v') return v;
-    return k.flatMap((r, i) => [r, v[i]]).filter(Boolean); // samen: om en om
+    return Array.from({ length: Math.max(k.length, v.length) }, (_, i) => [k[i], v[i]]).flat().filter(Boolean); // samen: om en om
   };
-  // Standaard een quiz van ruim een uur, met altijd de muziekronde erbij.
+  // Voorstel: ongeveer een uur, met muziek erbij en zonder rondes die al gespeeld zijn.
   const zet = d => {
     doel = d;
-    const l = lijst(), muziek = l.filter(r => r.id.endsWith('-muziek')), n = d === 's' ? 4 : 3;
-    gekozen = new Set([...l.slice(0, n), ...muziek].map(r => r.id));
+    const muziek = r => r.id.includes('-muziek'), vers = lijst().filter(r => !s.gespeeld.includes(r.id)), l = vers.length ? vers : lijst();
+    gekozen = new Set([...l.filter(r => !muziek(r)).slice(0, d === 's' ? 4 : 3), ...['k', 'v'].map(x => l.find(r => muziek(r) && r.doel === x)).filter(Boolean)].map(r => r.id));
   };
 
   const ploegen = () => `<section><h2>Stand</h2>${s.teams.length ? s.teams.map(t => `<div class="ploeg" style="--k:${KLEUR[t.kleur]}"><i></i><span class="n">${esc(t.naam)}${t.er ? '' : '<small>telefoon weg</small>'}</span>
@@ -41,7 +42,8 @@ export function startMeester(code, claim) {
     const n = lijst().filter(r => gekozen.has(r.id)).reduce((a, r) => a + r.aantal, 0);
     return `<section><h2>Voor wie is de quiz?</h2><div class="keuze">${[['k', 'Kinderen'], ['v', 'Volwassenen'], ['s', 'Samen']].map(([d, t]) => `<button data-doel="${d}" aria-pressed="${doel === d}">${t}</button>`).join('')}</div>
       ${doel === 's' ? '<p>Een kinderronde en een volwassenenronde wisselen elkaar af.</p>' : ''}</section>
-      <section class="rondekeus"><h2>Rondes</h2>${lijst().map(r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}>${esc(r.naam)}<small>${doel === 's' ? (r.doel === 'k' ? 'kinderen' : 'volwassenen') : `${r.aantal} vragen`}</small></label>`).join('')}</section>${ploegen()}
+      <section class="rondekeus"><h2>Rondes</h2>${lijst().map(r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}>${esc(r.naam)}<small>${s.gespeeld.includes(r.id) ? 'al gespeeld' : doel === 's' ? (r.doel === 'k' ? 'kinderen' : 'volwassenen') : `${r.aantal} vragen`}</small></label>`).join('')}</section>
+      ${s.teams.some(t => t.punten) ? `<section><h2>Punten</h2><div class="keuze twee"><button data-door="1" aria-pressed="${door}">Tellen door</button><button data-door="0" aria-pressed="${!door}">Vanaf nul</button></div></section>` : ''}${ploegen()}
       <div class="balk"><div><button class="knop hoofd" data-doe="start"${s.teams.length && n ? '' : ' disabled'}>${!s.teams.length ? 'Wacht op teams' : n ? `Start: ${n} vragen, ± ${Math.round(n * 1.4 / 5) * 5} min` : 'Kies een ronde'}</button></div></div>`;
   }
 
@@ -49,7 +51,7 @@ export function startMeester(code, claim) {
     const v = s.vraag, t = s.beurt && s.teams.find(x => x.id === s.beurt), inBeurt = s.fase === 'beurt' || s.fase === 'tijdom';
     let kaart = '', balk = '';
     if (s.fase === 'ronde') { kaart = `<section><h2>${esc(s.ronde.naam)}</h2><p>${esc(s.ronde.intro)}</p></section>`; balk = '<button class="knop hoofd" data-doe="volgende">Eerste vraag</button>'; }
-    else if (s.fase === 'einde') { kaart = '<section><h2>De quiz is klaar</h2><p>De winnaar staat op de tv.</p></section>'; balk = '<button class="knop hoofd" data-doe="lobby">Nieuwe quiz</button>'; }
+    else if (s.fase === 'einde') { kaart = '<section><h2>De quiz is klaar</h2><p>De winnaar staat op de tv. Zin in meer? De teams blijven staan en je kiest zelf of de punten doortellen.</p></section>'; balk = '<button class="knop hoofd" data-doe="lobby">Nog een rondje</button>'; }
     else {
       kaart = `${t ? `<section class="beurtnu" style="--k:${KLEUR[t.kleur]}"><span>${esc(t.naam)}</span><span class="tel"${s.fase === 'beurt' ? ' data-tel' : ''}>0</span></section>` : ''}
         <section><p class="vr">${v.emoji ?? ''} ${esc(v.tekst)}</p>${v.opties ? `<p>${v.opties.map((o, i) => `${'ABCD'[i]}: ${esc(o)}`).join('<br>')}</p>` : ''}
@@ -61,7 +63,7 @@ export function startMeester(code, claim) {
     }
     return `${kaart}${ploegen()}<section><details${open ? ' open' : ''}><summary>Meer</summary>
       <button class="knop" data-nacht="${s.middernacht ? 0 : 1}">${s.middernacht ? 'Terug naar de quiz' : 'Aftellen naar middernacht op tv'}</button>
-      ${s.fase === 'einde' ? '' : `<button class="knop" data-stop>${weg === 'stop' ? 'Zeker? Alle punten gaan weg' : 'Quiz stoppen'}</button>`}</details></section><div class="balk"><div>${balk}</div></div>`;
+      ${s.fase === 'einde' ? '' : `<button class="knop" data-stop>${weg === 'stop' ? 'Zeker? Tik nog een keer' : 'Quiz stoppen'}</button>`}</details></section><div class="balk"><div>${balk}</div></div>`;
   }
 
   let staatEr = '';
@@ -88,9 +90,10 @@ export function startMeester(code, claim) {
   app.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !s) return;
     const d = b.dataset;
-    if (d.doe === 'start') lijn.zend({ t: 'start', rondes: lijst().filter(r => gekozen.has(r.id)).map(r => r.id) });
+    if (d.doe === 'start') lijn.zend({ t: 'start', rondes: lijst().filter(r => gekozen.has(r.id)).map(r => r.id), door });
     else if (d.doe) lijn.zend({ t: d.doe, op: `${s.i}/${s.fase}/${s.beurt ?? ''}` });
     else if (d.doel) { zet(d.doel); teken(); }
+    else if (d.door) { door = d.door === '1'; teken(); }
     else if (d.p) lijn.zend({ t: 'punt', team: +d.t, d: +d.p });
     else if (d.weg) { if (zeker(+d.weg)) lijn.zend({ t: 'teamweg', team: +d.weg }); else meld('Tik nog een keer om dit team te verwijderen.'); }
     else if (d.muziek) lijn.zend({ t: 'muziek', aan: d.muziek !== '0', opnieuw: d.muziek === 'opnieuw' });

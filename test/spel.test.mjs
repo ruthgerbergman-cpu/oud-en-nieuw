@@ -83,6 +83,16 @@ test('een hele quiz loopt door tot het einde', () => {
   assert.equal(k.teams[0].punten, RONDES.reduce((a, r) => a + r.vragen.length, 0));
 });
 
+test('nog een rondje: punten tellen door of beginnen op nul, gespeelde rondes blijven bekend', () => {
+  const k = klaar(2);
+  spel.druk(k, 1, 0); spel.goed(k); spel.naarLobby(k);
+  assert.deepEqual([k.fase, k.teams[0].punten, k.gespeeld], ['lobby', 1, ['k-dieren']]);
+  spel.start(k, ['v-sport'], true);
+  assert.deepEqual([k.teams[0].punten, k.gespeeld], [1, ['k-dieren', 'v-sport']]);
+  spel.naarLobby(k); spel.start(k, ['v-voetbal']);
+  assert.equal(k.teams[0].punten, 0);
+});
+
 test('namen: dubbel en leeg worden geweigerd, maximaal zes teams', () => {
   const k = spel.nieuweKamer('BCDF', 'c', 't');
   assert.ok(spel.teamErbij(k, ' Oma ', 'a').team);
