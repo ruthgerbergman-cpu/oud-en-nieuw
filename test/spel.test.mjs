@@ -213,6 +213,15 @@ test('een gespeelde ronde zit op slot tot de quizmaster hem vrijgeeft', () => {
   assert.ok(spel.start(k, ['k-dieren']));
 });
 
+test('twee keer snel op start tikken slaat geen ronde over', () => {
+  const k = spel.nieuweKamer('ABCD', 'tv', 'claim');
+  spel.teamErbij(k, 'A', 'a');
+  assert.ok(spel.start(k, ['v-sport', 'v-eten']));
+  assert.equal(spel.start(k, ['v-sport', 'v-eten']), false);
+  assert.equal(k.stapel[k.i].ronde, 'v-sport');
+  assert.deepEqual(k.gespeeld, ['v-sport']);
+});
+
 test('liedje: eerst aftellen met de knoppen dicht, dan pas muziek', () => {
   const k = spel.nieuweKamer('BCDF', 'c', 't');
   for (const n of ['A', 'B', 'C']) spel.teamErbij(k, n, n);
