@@ -1,3 +1,5 @@
+import { VERSIE } from './versie.js';
+
 export const KLEUR = ['#ff7a66', '#ffd23f', '#5cc8ff', '#5fdca0', '#ff9ad5', '#c3a1ff'];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const app = document.getElementById('app');
@@ -20,8 +22,18 @@ export function blijfWakker() {
   document.addEventListener('pointerdown', vraag, { once: true });
 }
 
-// Verbinding die zichzelf herstelt. hallo() levert het eerste bericht.
-export function verbind({ hallo, staat, nee, kamer, dicht }) {
+// Staat er een nieuwere versie online, dan laadt een telefoon zichzelf één keer opnieuw.
+function vernieuwt(versie) {
+  try {
+    if (!(versie > VERSIE) || sessionStorage.getItem('quiz-versie') === String(versie)) return false;
+    sessionStorage.setItem('quiz-versie', versie);
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+
+// Verbinding die zichzelf herstelt. hallo() levert het eerste bericht. bijwerken: mag de pagina zichzelf vernieuwen?
+export function verbind({ hallo, staat, nee, kamer, dicht, bijwerken = true }) {
   let ws, gestopt = false, poging = 0, laatst = 0, balk;
   const toonBalk = aan => {
     if (aan && !balk) { balk = document.createElement('div'); balk.className = 'verbroken'; balk.textContent = 'Verbinding kwijt. We proberen het opnieuw.'; document.body.append(balk); }
@@ -30,11 +42,11 @@ export function verbind({ hallo, staat, nee, kamer, dicht }) {
   const open = () => {
     if (gestopt) return;
     const deze = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`);
-    deze.onopen = () => { laatst = Date.now(); deze.send(JSON.stringify(hallo())); };
+    deze.onopen = () => { laatst = Date.now(); deze.send(JSON.stringify({ ...hallo(), versie: VERSIE })); };
     deze.onmessage = e => {
       laatst = Date.now();
       const b = JSON.parse(e.data);
-      if (b.t === 'staat') { poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
+      if (b.t === 'staat') { if (bijwerken && vernieuwt(b.s.versie)) return; poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
       else if (b.t === 'kamer') kamer?.(b);
       else if (b.t === 'nee') nee?.(b);
     };

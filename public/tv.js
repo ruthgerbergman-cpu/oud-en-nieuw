@@ -1,4 +1,5 @@
-import { app, esc, KLEUR, bewaar, verbind, blijfWakker, meld, tel } from './hulp.js';
+import { app, esc, KLEUR, bewaar, lees, verbind, blijfWakker, meld, tel } from './hulp.js';
+import { VERSIE } from './versie.js';
 import { geluid, audio, ontgrendel, speelDeun } from './geluid.js';
 import { zandloper, zandloperSvg } from './zandloper.js';
 import { vuurwerk } from './vuurwerk.js';
@@ -12,13 +13,19 @@ export function startTv(oud) {
   ontgrendel(); blijfWakker();
   document.documentElement.classList.add('tv');
   document.documentElement.requestFullscreen?.().catch(() => {});
-  let kamer = oud ?? null;
-  app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div>';
-  document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) audio.play().catch(() => {}); });
+  let kamer = oud ?? null, kopie = oud ? lees('quiz-tv-kopie') : null;
+  app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div><div id="bij"></div>';
+  document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) muziek(); });
   const lijn = verbind({
-    hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel }),
+    bijwerken: false, // na opnieuw laden is een klik nodig voor het geluid, dus dat kiest de quizmaster zelf
+    // De tv bewaart het hele spel. Start de server opnieuw, dan zet de tv de kamer meteen terug.
+    hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel, kopie: kamer && kopie?.code === kamer.code ? kopie : undefined }),
     kamer: b => { kamer = { code: b.code, sleutel: b.sleutel }; bewaar('quiz-tv', kamer); history.replaceState(null, '', '?tv'); },
-    staat: n => { onbekendSinds = 0; vorig = s; s = n; klinkt(); teken(); muziek(); deuntje(vorig && vorig.code === s.code && vorig.deuntje !== s.deuntje); zoekAlvast(lijn); },
+    staat: n => {
+      onbekendSinds = 0; vorig = s; s = n;
+      kopie = s.kopie; bewaar('quiz-tv-kopie', kopie);
+      klinkt(); teken(); muziek(); deuntje(vorig?.code === s.code && s.proef !== vorig.proef); nieuweVersie(); zoekAlvast(lijn);
+    },
     nee: b => {
       if (b.reden === 'vol') return meld('Het is nu te druk. Probeer het zo nog eens.', 9000);
       onbekendSinds ||= Date.now();
@@ -31,7 +38,7 @@ export function startTv(oud) {
     },
   });
   // Nooit vanzelf een nieuwe kamer openen: dan zou een lopende quiz kwijtraken.
-  const nieuw = () => { kamer = null; onbekendSinds = 0; s = vorig = null; getekend = ''; lijn.opnieuw(); };
+  const nieuw = () => { kamer = kopie = null; onbekendSinds = 0; s = vorig = null; getekend = ''; lijn.opnieuw(); };
   function zoek() {
     if (getekend === 'zoek') return;
     getekend = 'zoek'; speelDeun(null); audio.pause();
@@ -39,6 +46,13 @@ export function startTv(oud) {
     document.getElementById('nieuwekamer').onclick = nieuw;
   }
   requestAnimationFrame(klok);
+}
+
+function nieuweVersie() {
+  const el = document.getElementById('bij');
+  if (!(s.versie > VERSIE) || el.firstChild) return;
+  el.innerHTML = '<button class="knop hoofd">Er is een nieuwe versie. Klik hier om bij te werken.</button>';
+  el.firstChild.onclick = () => location.reload();
 }
 
 const team = id => s.teams.find(t => t.id === id);
@@ -50,14 +64,15 @@ function klinkt() {
   if (s.i !== vorig.i) document.getElementById('effect').innerHTML = ''; // kruis en confetti horen bij de vorige vraag
   if (s.fase === vorig.fase && s.beurt === vorig.beurt && s.i === vorig.i) return;
   if (s.fase === 'tijdom') geluid.hoorn();
-  else if (naFout()) { if (vorig.fase === 'beurt') geluid.fout(); kruis(); } // na de hoorn alleen het kruis
+  else if (naFout()) { if (vorig.fase !== 'tijdom') geluid.fout(); kruis(); } // na de hoorn alleen het kruis
   else if (s.fase === 'beurt') geluid.druk(team(s.beurt)?.kleur);
-  else if (s.fase === 'antwoord') { if (s.goedTeam) { geluid.goed(); feestje(); } else geluid.fout(); }
-  else if (s.fase === 'ronde') geluid.ronde();
+  else if (s.fase === 'antwoord') { if (s.goedTeam || s.winnaars.length) { geluid.goed(); feestje(); } else geluid.fout(); }
+  else if (s.fase === 'oordeel' && vorig.eind - performance.now() < 600) geluid.hoorn(); // de tijd was echt om, niet eerder gestopt
+  else if (s.fase === 'ronde' || s.fase === 'opdracht' || s.fase === 'oordeel') geluid.ronde();
   else if (s.fase === 'einde') geluid.feest();
 }
 
-const naFout = () => !!vorig && s.i === vorig.i && ['beurt', 'tijdom'].includes(vorig.fase) && !s.goedTeam && ['beurt', 'open', 'antwoord'].includes(s.fase);
+const naFout = () => !!vorig?.beurt && s.i === vorig.i && ['beurt', 'doen', 'tijdom'].includes(vorig.fase) && !s.goedTeam && ['beurt', 'open', 'antwoord'].includes(s.fase);
 
 function kruis() {
   const el = document.getElementById('effect');
@@ -70,27 +85,34 @@ function feestje() {
 }
 
 // Een deuntje bij vragen zonder muziek, en een spannende variant zolang de zandloper loopt.
-// Elke vraag en elke beurt krijgt een ander deuntje. Stand: 0 uit, 1 zacht, 2 normaal.
+// Elke vraag en elke beurt krijgt een ander deuntje. Stand: 0 uit, 1 zacht, 2 normaal, 3 hard.
 let proefTot = 0;
-function deuntje(nieuweStand = false) {
-  const sterk = [0, .9, 3.6][s.deuntje], wacht = naFout() ? 1.2 : .45;
-  // Kiest de quizmaster vooraf een andere stand, dan laat de tv die even horen.
-  if (nieuweStand && s.fase === 'lobby' && sterk) { proefTot = performance.now() + 5000; setTimeout(deuntje, 5050); }
+function deuntje(proef = false) {
+  const sterk = [0, .9, 3.6, 9][s.deuntje], wacht = naFout() ? 1.2 : .45;
+  // Tikt de quizmaster op een stand, dan laat de tv die meteen vijf seconden horen.
+  if (proef) { proefTot = performance.now() + 5000; setTimeout(() => { if (s) deuntje(); }, 5050); }
   if (!sterk || s.middernacht) speelDeun(null);
   else if (s.fase === 'open' && !s.vraag.muziek) speelDeun(`denk ${s.i}`, { soort: 'denk', nr: s.i, wacht, sterk });
-  else if (s.fase === 'beurt') speelDeun(`spanning ${s.i} ${s.beurt}`, { soort: 'spanning', nr: s.i + s.geweest.length, wacht, sterk });
-  else if (s.fase === 'lobby' && performance.now() < proefTot) speelDeun('proef', { soort: 'denk', sterk });
+  else if (s.fase === 'beurt' || (s.fase === 'doen' && !s.reeks.length)) speelDeun(`spanning ${s.i} ${s.beurt}`, { soort: 'spanning', nr: s.i + s.geweest.length, wacht, sterk });
+  else if (!s.speelt && performance.now() < proefTot) speelDeun('proef', { soort: 'denk', sterk });
   else speelDeun(null);
 }
 
+// Bij een liedjesvraag klinkt het fragment. Onder een doe-opdracht klinken bekende refreinen, achter elkaar door.
+let spoor = 0;
+const volgendSpoor = () => { if (s?.fase === 'doen' && spoor < 9) { spoor++; muziek(); } };
+audio.addEventListener('ended', volgendSpoor); audio.addEventListener('error', volgendSpoor);
 function muziek() {
-  const url = s.vraag?.muziek ? s.fragment : null;
+  const doe = s.fase === 'opdracht' || s.fase === 'doen';
+  if (s.fase !== 'doen') spoor = 0;
+  const url = doe ? s.reeks[spoor % s.reeks.length] : s.vraag?.muziek ? s.fragment : null, keer = doe ? `doe ${s.i} ${spoor}` : String(s.herstart);
   if (!url) { audio.pause(); return; }
-  if (audio.dataset.url !== url || audio.dataset.keer !== String(s.herstart)) {
+  if (audio.dataset.url !== url || audio.dataset.keer !== keer) {
     if (audio.dataset.url !== url) audio.src = url; else audio.currentTime = 0;
-    audio.dataset.url = url; audio.dataset.keer = s.herstart;
+    audio.dataset.url = url; audio.dataset.keer = keer;
   }
-  if (s.speelt && !s.middernacht) audio.play().catch(e => { if (e.name === 'NotAllowedError') meld('Klik één keer op dit scherm om de muziek te horen.', 8000); });
+  audio.volume = doe ? [0, .2, .5, 1][s.deuntje] : 1; // zachter onder een opdracht, anders versta je elkaar niet
+  if (s.speelt && !s.middernacht && audio.volume) audio.play().catch(e => { if (e.name === 'NotAllowedError') meld('Klik één keer op dit scherm om de muziek te horen.', 8000); });
   else audio.pause();
 }
 
@@ -115,12 +137,17 @@ function qr(url) {
   return q.createSvgTag({ scalable: true, margin: 0 });
 }
 
-const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.vraag ? `Vraag ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
+const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.vraag ? `${{ hints: 'Beurt', groep: 'Opdracht' }[s.vraag.doe] ?? 'Vraag'} ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
 const opties = v => v.opties ? `<ul class="opties">${v.opties.map((o, i) => `<li><b>${'ABCD'[i]}</b>${esc(o)}</li>`).join('')}</ul>` : '';
 const emoji = v => v.emoji ? `<div class="emoji">${v.emoji}</div>` : '';
 // Grootste letter waarbij het langste woord nog op één regel past en de tekst in twee regels.
 const maat = (t, breed, max) => Math.min(max, breed / (.8 * Math.max(...t.split(' ').map(w => w.length), t.length / 1.8))).toFixed(2) + 'rem';
 const langer = (t, n) => (t.length > n ? ' lang' : '');
+const hulp = v => v.hulp ? `<small class="hulp">${esc(v.hulp)}</small>` : '';
+const lijstje = n => (n.length > 1 ? `${n.slice(0, -1).join(', ')} en ${n.at(-1)}` : n[0]);
+// Links wie of wat, rechts de zandloper. tel = false: de klok staat klaar maar loopt nog niet.
+const metKlok = (boven, groot, onder, sec) => `${regel()}<div class="beurtvlak"><div><p class="waarom">${esc(boven)}</p><p class="wie" style="font-size:${maat(groot, 39, 5)}">${esc(groot)}</p><div class="vraagklein">${onder}</div></div>
+  <div class="klok" id="klok">${zandloperSvg}<span class="tel"${sec ? '' : ' data-tel'}>${sec || ''}</span></div></div>`;
 
 const TONEEL = {
   lobby: () => {
@@ -132,36 +159,50 @@ const TONEEL = {
       <div class="qrs">${s.meester ? '' : `<div class="qr klein">${qr(`${basis}&m=${s.claim}`)}<span>Quizmaster</span></div>`}
       <div class="qr">${qr(basis)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div></div></div>`;
   },
-  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${s.ronde.doel === 'k' ? 'Voor de kinderen' : 'Voor de volwassenen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p></div>`,
-  aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p></div>`,
+  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p></div>`,
+  aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p>${hulp(s.vraag)}</div>`,
   open: () => {
     const v = s.vraag, namen = s.teams.filter(t => !s.geweest.includes(t.id)).map(t => esc(t.naam));
-    return `${regel()}<div class="midden">${emoji(v)}${v.muziek ? `<div class="golf${s.speelt && s.fragment ? ' aan' : ''}">${'<i></i>'.repeat(16)}</div>` : ''}<h1 class="vraag${langer(v.tekst, 70)}">${esc(v.tekst)}</h1>${opties(v)}
+    return `${regel()}<div class="midden">${emoji(v)}${v.muziek ? `<div class="golf${s.speelt && s.fragment ? ' aan' : ''}">${'<i></i>'.repeat(16)}</div>` : ''}<h1 class="vraag${langer(v.tekst, 70)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}
       ${s.geweest.length ? `<p class="uitslag">Helaas, fout. Nu mogen drukken: ${namen.join(', ')}</p>` : ''}</div>`;
   },
   beurt: () => {
     const v = s.vraag, t = team(s.beurt);
     return `${regel()}<div class="beurtvlak"><div><p class="waarom">${s.fase === 'tijdom' ? 'De tijd is om!' : s.geweest.length && s.teams.length - s.geweest.length === 1 ? 'De beurt gaat naar' : 'Als eerste gedrukt'}</p>
-      <p class="wie" style="font-size:${maat(t.naam, 39, v.opties || v.emoji ? 3.3 : 5.4)}">${esc(t.naam)}</p><div class="vraagklein">${emoji(v)}${esc(v.tekst)}${opties(v)}</div></div>
+      <p class="wie" style="font-size:${maat(t.naam, 39, v.opties || v.emoji ? 3.3 : 5.4)}">${esc(t.naam)}</p><div class="vraagklein">${emoji(v)}${esc(v.tekst)}${hulp(v)}${opties(v)}</div></div>
       <div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div></div>`;
   },
+  // Doe-rondes: eerst uitleg, dan loopt de klok. Bij een groepsopdracht kiest de quizmaster daarna de winnaars.
+  opdracht: () => {
+    const v = s.vraag;
+    return v.doe === 'hints' ? metKlok('Nu aan de beurt', team(s.beurt).naam, 'Wijs één teamgenoot aan. Die krijgt bij de quizmaster te zien wat het is en beeldt het uit. Praten mag niet!', v.sec)
+      : metKlok('Voor alle teams, 5 punten', v.titel, esc(v.tekst), v.sec);
+  },
+  doen: () => {
+    const v = s.vraag;
+    return v.doe === 'hints' ? metKlok(s.fase === 'tijdom' ? 'De tijd is om!' : 'Raden maar!', team(s.beurt).naam, esc(v.tekst)) : metKlok('Voor alle teams, 5 punten', v.titel, esc(v.tekst));
+  },
+  oordeel: () => `${regel()}<div class="midden"><p class="waarom">Stop! De tijd is om.</p><p class="antwoord">${esc(s.vraag.titel)}</p><p class="noot">${esc(s.vraag.na)}</p><p class="uitslag">De quizmaster beslist wie de 5 punten krijgt.</p></div>`,
   antwoord: () => {
-    const v = s.vraag, t = s.goedTeam && team(s.goedTeam);
-    return `${regel()}<div class="midden"><p class="oudevraag">${v.emoji ?? ''} ${esc(v.tekst)}</p><p class="antwoord${langer(v.antwoord, 24)}">${esc(v.antwoord)}</p>${v.noot ? `<p class="noot">${esc(v.noot)}</p>` : ''}
-      <p class="uitslag">${t ? `Goed! Een punt voor ${esc(t.naam)}.` : 'Geen punt deze keer.'}</p></div>`;
+    const v = s.vraag, t = s.goedTeam && team(s.goedTeam), wie = t && esc(t.naam);
+    const uitslag = v.doe === 'groep' ? (s.winnaars.length ? `${s.winst} punten voor ${lijstje(s.winnaars.map(id => esc(team(id)?.naam)))}!` : 'Geen punten deze keer.')
+      : !t ? (v.doe ? 'Niet geraden. Geen punt deze keer.' : 'Geen punt deze keer.')
+        : v.doe ? `Geraden! Een punt voor ${wie}.` : v.max < 2 ? `Goed! Een punt voor ${wie}.` : s.winst === 2 ? `Allebei goed! 2 punten voor ${wie}.` : `Eén van de twee goed. 1 punt voor ${wie}.`;
+    return `${regel()}<div class="midden"><p class="oudevraag">${v.emoji ?? ''} ${v.doe === 'groep' ? 'Groepsopdracht' : esc(v.tekst)}</p><p class="antwoord${langer(v.antwoord, 24)}">${esc(v.antwoord)}</p>${v.noot && !v.doe ? `<p class="noot">${esc(v.noot)}</p>` : ''}
+      <p class="uitslag">${uitslag}</p></div>`;
   },
   einde: () => {
     const top = Math.max(...s.teams.map(t => t.punten)), win = s.teams.filter(t => t.punten === top);
     return `<canvas id="feest" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div class="midden" style="position:relative"><p class="waarom">${win.length > 1 ? 'Gelijkspel tussen' : 'De winnaar is'}</p><h1 class="rondenaam" style="--maat:${maat(win.map(t => t.naam).join(' en '), 58, 6.4)}">${win.map(t => esc(t.naam)).join(' en ')}</h1><p class="intro">${top} ${top === 1 ? 'punt' : 'punten'}. Applaus!</p></div>`;
   },
 };
-TONEEL.tijdom = TONEEL.beurt;
+TONEEL.tijdom = () => (s.vraag.doe ? TONEEL.doen() : TONEEL.beurt());
 
 function teken() {
   const el = document.getElementById('toneel');
-  const vlak = s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : '';
+  const vlak = s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;
@@ -204,11 +245,12 @@ let laatsteNacht = -1;
 function klok() {
   requestAnimationFrame(klok);
   if (!s) return;
-  if (s.eind != null && s.fase === 'beurt') {
+  if (s.eind != null && (s.fase === 'beurt' || s.fase === 'doen')) {
     const sec = tel(s.eind, n => { if (n <= 5 && n > 0) geluid.tik(); });
     const el = document.getElementById('klok');
-    zandloper(el, (s.eind - performance.now()) / BEURT_MS); el?.classList.toggle('haast', sec <= 5);
-  } else if (s.fase === 'tijdom') { tel(0); zandloper(document.getElementById('klok'), 0); }
+    zandloper(el, (s.eind - performance.now()) / (s.fase === 'doen' ? s.vraag.sec * 1000 : BEURT_MS)); el?.classList.toggle('haast', sec <= 5);
+  } else if (s.fase === 'opdracht') zandloper(document.getElementById('klok'), 1);
+  else if (s.fase === 'tijdom') { tel(0); zandloper(document.getElementById('klok'), 0); }
   if (s.fase === 'aftel' && s.eind != null) {
     const el = document.getElementById('aftel'), sec = Math.max(1, Math.ceil((s.eind - performance.now()) / 1000));
     if (el && sec <= 3 && el.textContent !== String(sec)) {
