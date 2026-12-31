@@ -1,0 +1,69 @@
+export const KLEUR = ['#ff7a66', '#ffd23f', '#5cc8ff', '#5fdca0', '#ff9ad5', '#c3a1ff'];
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const app = document.getElementById('app');
+export const lees = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+export const bewaar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
+export const sleutel = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+let meldTik;
+export function meld(tekst, ms = 3500) {
+  const el = document.getElementById('melding');
+  el.textContent = tekst; clearTimeout(meldTik);
+  meldTik = setTimeout(() => { el.textContent = ''; }, ms);
+}
+
+// Houdt het scherm aan zolang de quiz loopt.
+export function blijfWakker() {
+  const vraag = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };
+  vraag();
+  document.addEventListener('visibilitychange', vraag);
+  document.addEventListener('pointerdown', vraag, { once: true });
+}
+
+// Verbinding die zichzelf herstelt. hallo() levert het eerste bericht.
+export function verbind({ hallo, staat, nee, kamer, dicht }) {
+  let ws, gestopt = false, poging = 0, laatst = 0, balk;
+  const toonBalk = aan => {
+    if (aan && !balk) { balk = document.createElement('div'); balk.className = 'verbroken'; balk.textContent = 'Verbinding kwijt. We proberen het opnieuw.'; document.body.append(balk); }
+    if (!aan && balk) { balk.remove(); balk = null; }
+  };
+  const open = () => {
+    if (gestopt) return;
+    const deze = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`);
+    deze.onopen = () => { laatst = Date.now(); deze.send(JSON.stringify(hallo())); };
+    deze.onmessage = e => {
+      laatst = Date.now();
+      const b = JSON.parse(e.data);
+      if (b.t === 'staat') { poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
+      else if (b.t === 'kamer') kamer?.(b);
+      else if (b.t === 'nee') nee?.(b);
+    };
+    deze.onclose = e => {
+      if (gestopt || deze !== ws) return;
+      if (e.code === 4000 || e.code === 4001) { gestopt = true; toonBalk(false); return dicht?.(e.code); }
+      if (poging > 0) toonBalk(true);
+      setTimeout(open, e.code === 1012 ? 50 : Math.min(3000, 300 * 2 ** poging));
+      poging++;
+    };
+  };
+  const zend = b => { if (ws?.readyState === 1) ws.send(JSON.stringify(b)); };
+  const opnieuw = () => { const oud = ws; ws = null; oud?.close(); poging = Math.max(1, poging); open(); };
+  setInterval(() => {
+    if (gestopt || ws?.readyState !== 1) return;
+    if (Date.now() - laatst > 25000) opnieuw(); else zend({ t: 'ping' });
+  }, 10000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || gestopt || ws?.readyState !== 1) return;
+    const voor = laatst; zend({ t: 'ping' });
+    setTimeout(() => { if (laatst === voor && ws?.readyState === 1) opnieuw(); }, 2000);
+  });
+  open();
+  return { zend, opnieuw, stop() { gestopt = true; toonBalk(false); ws?.close(); } };
+}
+
+// Laat elk element met data-tel de resterende seconden tonen.
+export function tel(eind, perSeconde) {
+  const s = Math.max(0, Math.ceil((eind - performance.now()) / 1000));
+  for (const el of document.querySelectorAll('[data-tel]')) if (el.textContent !== String(s)) { el.textContent = s; perSeconde?.(s); }
+  return s;
+}
