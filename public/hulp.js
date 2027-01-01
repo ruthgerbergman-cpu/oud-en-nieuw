@@ -5,6 +5,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const app = document.getElementById('app');
 export const lees = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 export const bewaar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
+export const vergeet = k => { try { localStorage.removeItem(k); } catch { /* privémodus */ } };
 export const sleutel = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 
 // Loopt er nu een klok die op het scherm moet meetellen?
@@ -82,7 +83,7 @@ export function verbind({ hallo, staat, nee, kamer, dicht, overig, bijwerken = t
     };
     deze.onclose = e => {
       if (gestopt || deze !== ws) return;
-      if (e.code === 4000 || e.code === 4001) { gestopt = true; toonBalk(false); return dicht?.(e.code); }
+      if ([4000, 4001, 4002].includes(e.code)) { gestopt = true; toonBalk(false); return dicht?.(e.code); }
       if (poging > 0) toonBalk(true);
       setTimeout(open, e.code === 1012 ? 50 : Math.min(3000, 300 * 2 ** poging));
       poging++;

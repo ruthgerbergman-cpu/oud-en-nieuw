@@ -1,4 +1,4 @@
-import { app, esc, KLEUR, lees, bewaar, verbind, blijfWakker, meld, tel, loopt, keusTekst, eerder, onthoudRondes } from './hulp.js';
+import { app, esc, KLEUR, lees, bewaar, vergeet, verbind, blijfWakker, meld, tel, loopt, keusTekst, eerder, onthoudRondes } from './hulp.js';
 import { mijnSleutel } from './app.js';
 import { VAK } from './rad.js';
 
@@ -12,15 +12,21 @@ export function startMeester(code, claim) {
       if (!s) history.replaceState(null, '', `?r=${code}&m`);
       if ((!s || s.fase !== 'lobby') && n.fase === 'lobby') { gekozen = n.pauze?.straks.length ? new Set(n.pauze.straks) : null; if (s) door = true; } // wat nog zou komen staat al aangevinkt, anders een vers voorstel
       const oud = l => l.teams.some(t => t.leeftijd); if (s && !aangeraakt && !n.pauze && oud(s) !== oud(n)) gekozen = null; // met een leeftijd hoort de ronde met eigen vragen bij het voorstel
-      onthoudRondes(n, s); s = n; bewaar(plek, s.kopie); teken();
+      onthoudRondes(n, s); s = n; bewaar(plek, s.kopie); bewaar('quiz-meester', { code, tijd: Date.now() }); teken();
     },
     nee: b => {
       if (b.reden === 'onbekend' && s) return void setTimeout(() => lijn.opnieuw(), 1500);
-      lijn.stop();
-      app.innerHTML = `<div class="start"><h1>Dat lukt niet</h1><p class="uitleg">${b.reden === 'onbekend' ? 'Deze kamer bestaat niet meer.' : 'Er is al een quizmaster in deze kamer, of deze code is verlopen.'} Scan de quizmastercode opnieuw vanaf de tv.</p><button class="knop hoofd" onclick="location.reload()">Opnieuw proberen</button></div>`;
+      lijn.stop(); if (b.reden !== 'onbekend') return geenPlek(!!s);
+      app.innerHTML = '<div class="start"><h1>Dat lukt niet</h1><p class="uitleg">Deze kamer bestaat niet meer. Scan de quizmastercode opnieuw vanaf de tv.</p><button class="knop hoofd" onclick="location.reload()">Opnieuw proberen</button></div>';
     },
-    dicht: () => { app.innerHTML = '<div class="start"><h1>Elders geopend</h1><p class="uitleg">De quiz wordt nu op een ander scherm geleid.</p><button class="knop hoofd" onclick="location.reload()">Hier verdergaan</button></div>'; },
+    dicht: reden => { if (reden === 4002) return geenPlek(true); app.innerHTML = '<div class="start"><h1>Elders geopend</h1><p class="uitleg">De quiz wordt nu op een ander scherm geleid.</p><button class="knop hoofd" onclick="location.reload()">Hier verdergaan</button></div>'; },
   });
+
+  // Er is maar één quizmaster. Wie het niet of niet meer is, kan als team meedoen.
+  function geenPlek(was) {
+    clearInterval(tijd); weg = null; vergeet(plek); if (lees('quiz-meester')?.code === code) vergeet('quiz-meester');
+    app.innerHTML = `<div class="start"><h1>${was ? 'Een ander is nu de quizmaster' : 'Er is al een quizmaster'}</h1><p class="uitleg">Moet jij het zijn? Beweeg de muis op de laptop, klik op <b>Andere quizmaster</b> en scan de nieuwe code.</p><a class="knop hoofd" href="/?r=${esc(code)}">Meedoen met een team</a></div>`;
+  }
 
   const lijst = () => {
     const [k, v, a] = ['k', 'v', 'a'].map(d => s.rondes.filter(r => r.doel === d));
@@ -51,7 +57,7 @@ export function startMeester(code, claim) {
 
   const ploegen = () => `<section><h2>Stand</h2>${s.teams.length ? s.teams.map(t => `<div class="ploeg" style="--k:${KLEUR[t.kleur]}"><i></i><span class="n">${esc(t.naam)}${t.er ? '' : '<small>telefoon weg</small>'}</span>
     <button data-p="-1" data-t="${t.id}" aria-label="Punt eraf bij ${esc(t.naam)}">−</button><span class="p">${t.punten}</span><button data-p="1" data-t="${t.id}" aria-label="Punt erbij voor ${esc(t.naam)}">+</button>
-    ${s.fase === 'lobby' || !t.er ? `<button data-weg="${t.id}" aria-label="${esc(t.naam)} verwijderen">${weg === t.id ? '?' : '×'}</button>` : ''}</div>`).join('') : '<p>Nog geen teams. Laat ze de grote code op de tv scannen.</p>'}</section>`;
+    ${s.fase === 'lobby' || !t.er ? `<button data-weg="${t.id}" aria-label="${esc(t.naam)} verwijderen">${weg === t.id ? '?' : '×'}</button>` : ''}</div>`).join('') : '<p>Nog geen teams. Laat ze de code op de tv scannen.</p>'}</section>`;
 
   const WAT = { hints: 'beurt', teken: 'beurt', rad: 'beurt', bom: 'bom', groep: 'opdracht' };
   const DELEN = ['hints', 'teken', 'wie', 'bom'];

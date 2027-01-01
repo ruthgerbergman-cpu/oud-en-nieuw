@@ -20,6 +20,7 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 .knop { min-height: 3.2rem; padding: .7rem 1.2rem; border-radius: .8rem; background: var(--paneel); border: 2px solid var(--lijn); font-weight: 800; }
 .knop.hoofd { background: var(--vonk); border-color: var(--vonk); color: var(--inkt); font-size: 1.15rem; }
 .knop:disabled { opacity: .45; cursor: default; }
+a.knop { display: grid; place-content: center; color: inherit; text-align: center; text-decoration: none; text-wrap: balance; }
 #melding { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 0; background: var(--papier); color: var(--inkt); padding: .7rem 1.1rem; border-radius: .7rem; font-weight: 600; max-width: 90vw; z-index: 50; }
 #melding:empty { display: none; }
 
@@ -133,13 +134,23 @@ html.tv body { overflow: hidden; }
 .lobby h1 { font-size: 4.6rem; }
 .lobby .stappen { display: grid; gap: .7rem; margin-top: 1.4rem; font-size: 1.45rem; }
 .lobby .stappen b { color: var(--vonk); }
-.qrs { display: flex; gap: 2rem; align-items: flex-start; }
 .qr { display: grid; gap: .45rem; justify-items: center; text-align: center; font-weight: 800; font-size: 1.4rem; }
 .qr svg { width: 14.5rem; height: 14.5rem; background: #fff; border-radius: .8rem; padding: .9rem; display: block; }
 .qr.klein svg { width: 10rem; height: 10rem; padding: .6rem; }
 .qr small { font-size: 1.15rem; font-weight: 600; color: var(--mist); }
 .qr .kamercode { font-family: var(--kop); font-weight: 400; font-size: 3.2rem; letter-spacing: .12em; line-height: 1; }
 .hoek { position: absolute; right: 2rem; top: 5rem; background: var(--paneel); color: var(--papier); padding: 1rem; border-radius: 1rem; z-index: 3; }
+/* Wisselen van quizmaster kan alleen op de laptop. De knoppen zijn klein: de rest van de kamer hoeft er niets mee. */
+.wissel { padding: .2rem 1rem; border-radius: 99rem; border: .12rem solid var(--lijn); background: var(--paneel); color: var(--papier); font-size: 1.1rem; font-weight: 700; line-height: 1.45; white-space: nowrap; }
+.wissel:hover { border-color: var(--vonk); }
+.stappen .wissel { margin-left: .3rem; vertical-align: .1em; }
+.wachten, .wacht .binnen { display: none; } .wacht .wachten { display: inline; }
+/* Tijdens het spel staat dit op de plek van de kopregel, zodat de vraag en de klok vrij blijven. */
+.baas { display: none; position: absolute; left: 3rem; top: 1.55rem; z-index: 3; align-items: center; gap: 1rem; font-size: 1.25rem; font-weight: 800; }
+.baas b { display: none; } .wacht .baas, .muis .baas { display: flex; }
+.wacht .baas { top: .6rem; padding: .3rem .5rem .35rem 1.3rem; border-radius: 99rem; border: .2rem solid var(--inkt); background: var(--vonk); color: var(--inkt); } .wacht .baas b { display: block; }
+:is(.wacht, .muis):has(.baas) .regel > span:first-child { visibility: hidden; }
+html:has(#bij button) .baas { top: 5rem; }
 .waas { position: fixed; inset: 0; z-index: 20; background: var(--nacht); display: grid; place-items: center; text-align: center; }
 .waas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .waas div { position: relative; display: grid; gap: 1.5rem; }

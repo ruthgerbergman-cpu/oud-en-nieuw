@@ -1,4 +1,4 @@
-import { app, esc, KLEUR, verbind, blijfWakker, tel, loopt, getal, keusTekst, opSlot, plaat } from './hulp.js';
+import { app, esc, KLEUR, lees, verbind, blijfWakker, tel, loopt, getal, keusTekst, opSlot, plaat } from './hulp.js';
 import { mijnSleutel } from './app.js';
 import { tekenaar } from './tekenen.js';
 import { radHtml, maakRad, VAK, icoon } from './rad.js';
@@ -22,7 +22,8 @@ export function startTeam(code) {
     lijn.stop();
     app.innerHTML = `<div class="start"><h1>Hoe heet jullie team?</h1><form id="f"><label for="naam">Teamnaam</label><input id="naam" maxlength="22" autocomplete="off" required value="${esc(naam ?? '')}">
       ${b.melding ? `<p class="fouttekst">${esc(b.melding)}</p>` : ''}<button class="knop hoofd">Meedoen</button></form>
-      ${b.los?.length ? `<div class="blok"><p>Was je al binnen op een andere telefoon? Kies je team:</p><div class="rij">${b.los.map(n => `<button class="knop" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>` : ''}</div>`;
+      ${b.los?.length ? `<div class="blok"><p>Was je al binnen op een andere telefoon? Kies je team:</p><div class="rij">${b.los.map(n => `<button class="knop" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>` : ''}
+      ${lees(`quiz-kopie-${code}`) ? `<div class="blok"><p>Op deze telefoon was je de quizmaster.</p><a class="knop" href="/?r=${esc(code)}&m">Verder als quizmaster</a></div>` : ''}</div>`;
     const doe = n => { naam = n; blijfWakker(); ga(); };
     document.getElementById('f').onsubmit = e => { e.preventDefault(); doe(document.getElementById('naam').value); };
     for (const k of app.querySelectorAll('[data-n]')) k.onclick = () => doe(k.dataset.n);

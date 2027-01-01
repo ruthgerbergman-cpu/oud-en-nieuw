@@ -25,6 +25,13 @@ export function startTv(oud) {
   app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div><div id="bij"></div>';
   document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) muziek(); });
   addEventListener('resize', () => { hangOp(); pasBom(); });
+  // Wie op de laptop de muis beweegt, krijgt even de knop om van quizmaster te wisselen te zien.
+  let muis = null, muisTik;
+  addEventListener('pointermove', e => {
+    const nu = `${e.clientX},${e.clientY}`, was = muis; muis = nu; if (!was || was === nu) return; // de browser meldt soms ook beweging als de muis stilligt
+    document.documentElement.classList.add('muis'); clearTimeout(muisTik); muisTik = setTimeout(() => document.documentElement.classList.remove('muis'), 4000);
+  });
+  document.addEventListener('click', e => { const b = e.target.closest?.('[data-quizmaster]'); if (b) lijn.zend({ t: 'quizmaster', zoek: b.dataset.quizmaster === 'zoek' }); });
   const meldStem = () => { if (s && heeftStem != null && s.stem !== heeftStem) lijn.zend({ t: 'stem', er: heeftStem }); }; // de quizmaster ziet of deze laptop kan voorlezen
   const lijn = verbind({
     overig: b => { if (b.t === 'teken') erbij(b); },
@@ -33,7 +40,7 @@ export function startTv(oud) {
     hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel, kopie: kamer && kopie?.code === kamer.code ? kopie : undefined, eerder: eerder(), rustig: lees('quiz-rustig') === true }),
     kamer: b => { kamer = { code: b.code, sleutel: b.sleutel }; bewaar('quiz-tv', kamer); history.replaceState(null, '', '?tv'); },
     staat: n => {
-      onbekendSinds = 0; vorig = s; s = n;
+      onbekendSinds = 0; n.bezet ??= n.meester; n.zoekt ??= !n.meester; vorig = s; s = n; // vlak na een update kan de server nog even de oude zijn
       kopie = s.kopie; bewaar('quiz-tv-kopie', kopie); onthoudRondes(s, vorig);
       document.documentElement.classList.toggle('rustig', s.rustig); bewaar('quiz-rustig', s.rustig);
       klinkt(); teken(); muziek(); spreek(lijn); meldStem(); deuntje(vorig?.code === s.code && s.proef !== vorig.proef); nieuweVersie(); zoekAlvast(lijn);
@@ -74,7 +81,7 @@ const kleur = id => KLEUR[team(id)?.kleur ?? 0];
 
 function klinkt() {
   if (!vorig || vorig.code !== s.code) return;
-  if (s.teams.length > vorig.teams.length) geluid.erbij();
+  if (s.teams.length > vorig.teams.length || (s.bezet && !vorig.bezet)) geluid.erbij();
   if (s.i !== vorig.i) document.getElementById('effect').innerHTML = ''; // kruis en confetti horen bij de vorige vraag
   if (s.rad && vorig.rad && s.i === vorig.i && s.rad.staat !== vorig.rad.staat) {
     if (s.rad.staat === 'draait') geluid.radstart();
@@ -323,13 +330,13 @@ const TONEEL = {
   bom: () => `${regel()}<div class="bomvlak"><div id="bomtekst" class="bomtekst"></div><div class="bomhok">${bomHtml(s.ronde.doel)}</div></div>`,
   rad: () => `<div class="stralen"></div>${regel()}<div class="radtekst" id="radtekst"></div>${radHtml(s.rad.vakken)}`,
   lobby: () => {
-    const basis = `${location.origin}/?r=${s.code}`;
+    // Er staat steeds maar één code: eerst die voor de quizmaster, en pas als die binnen is die voor de teams.
     return `<div class="lobby"><div><h1>${esc(NAAM)}</h1><div class="stappen">
-      <p>${s.meester ? s.tussen ? 'De quizmaster kiest de volgende rondes.' : 'De quizmaster is binnen en start zo de quiz.' : '<b>Quizmaster:</b> scan de kleine code. Daarna verdwijnt hij.'}</p>
-      <p><b>Teams:</b> scan de grote code met één telefoon per team.</p>
+      ${s.zoekt ? `<p><b>${s.bezet ? 'Nieuwe quizmaster' : 'Quizmaster'}:</b> scan deze code met je eigen telefoon.</p><p><b>Teams:</b> jullie code komt zodra de quizmaster binnen is.</p>`
+        : `<p><span class="binnen">${s.tussen ? 'De quizmaster kiest de volgende rondes.' : 'De quizmaster is binnen en start zo de quiz.'}</span><span class="wachten"><b>Even wachten op de quizmaster.</b> Open de quiz weer op je telefoon.</span> ${ANDER}</p><p><b>Teams:</b> scan de code met één telefoon per team.</p>`}
       <p><b>Drukken:</b> wie het eerst drukt, geeft antwoord. Fout? Dan mag de tegenpartij.</p></div></div>
-      <div class="qrs">${s.meester ? '' : `<div class="qr klein">${qr(`${basis}&m=${s.claim}`)}<span>Quizmaster</span></div>`}
-      <div class="qr">${qr(basis)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div></div></div>`;
+      ${s.zoekt ? `<div class="qr">${qr(meesterCode())}<span>${s.bezet ? 'Nieuwe quizmaster' : 'Quizmaster'}</span>${s.bezet ? TOCH_NIET : ''}</div>`
+        : `<div class="qr">${qr(`${location.origin}/?r=${s.code}`)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div>`}</div>`;
   },
   ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p>${s.ronde.doe || ['allen', 'eigen'].includes(s.ronde.soort) || (s.ronde.rad && !s.radDelen.includes('wie')) ? (s.ronde.doe === 'bom' ? `<p class="noot">${s.ronde.doel === 'v' && s.aftrek ? 'Knalt hij bij jullie? 1 punt eraf.' : 'Bij de knal krijgen de andere teams een punt.'}</p>` : s.ronde.soort === 'eigen' ? '<p class="noot">Goed is 1 punt, hoe lang je er ook over doet.</p>' : s.ronde.doe && s.metAftrek ? '<p class="noot">Niet geraden is 1 punt eraf.</p>' : '') : `<p class="noot">Na het drukken heb je ${s.duur / 1000} seconden.${s.metAftrek ? ' Fout is 1 punt eraf.' : ''}</p>`}</div>`,
   aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p>${hulp(s.vraag)}</div>`,
@@ -411,7 +418,7 @@ function teken() {
   if (s.fase === 'opdracht') tekening = { i: null, lijnen: [] }; // elke beurt begint op een leeg vel, ook na een pauze
   const vlak = s.fase === 'rad' || (s.bom && s.fase === 'antwoord') ? '' : s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.dubbel, s.fase !== 'bom' && s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.vraag?.sec, s.fase === 'lees' && s.voorlees, s.rustig, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.dubbel, s.fase !== 'bom' && s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.bezet, s.zoekt && s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.vraag?.sec, s.fase === 'lees' && s.voorlees, s.rustig, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;
@@ -431,15 +438,22 @@ function teken() {
     const status = !t.er ? 'telefoon weg' : s.fase === 'lobby' ? (t.leeftijd ? `${t.leeftijd}${t.leeftijd === 10 ? ' jaar of ouder' : ' jaar'}` : '') : opSlot(s, t.id) ? `<span data-slot="${t.id}"></span>` : s.beurt === t.id ? (s.fase === 'bom' ? 'heeft de bom' : s.klaar.includes(t.id) ? 'heeft gekozen' : 'aan de beurt') : s.bom?.bij === t.id ? (smal ? 'BOEM!' : `BOEM!${s.gestraft.length ? ' 1 punt eraf' : ''}`) : s.gestraft.includes(t.id) ? (smal ? 'fout, −1' : 'fout, 1 punt eraf')
       : allen && s.fase === 'antwoord' ? (smal && s.keuzes[t.id] == null ? 'niets' : esc(keusTekst(s.vraag, s.keuzes[t.id]))) : s.fase !== 'antwoord' && s.klaar.includes(t.id) ? (smal ? 'gekozen' : 'heeft gekozen') : uit ? 'is geweest' : '';
     return `<div class="vak${uit ? ' uit' : ''}${was && t.punten > was.punten ? ' plus' : was && t.punten < was.punten ? ' min' : ''}" style="--k:${KLEUR[t.kleur]}"><div><div class="naam" style="font-size:${naamMaat(t)}rem">${esc(t.naam)}</div>${status ? `<div class="status${allen && s.fase === 'antwoord' ? ' keus' : ''}">${status}</div>` : ''}</div><div class="punten">${t.punten}</div></div>`;
-  }).join('') : '<p class="leeg">Nog geen teams. Wie durft?</p>';
+  }).join('') : `<p class="leeg">${s.bezet ? 'Nog geen teams. Wie durft?' : 'Eerst de quizmaster, daarna de teams.'}</p>`;
   over();
 }
 
-// Lagen boven het toneel: aftellen naar middernacht en een quizmaster die is weggevallen.
-let jaar = 0;
+// Alleen de telefoon van de quizmaster zelf komt er weer in. Een ander kan het pas worden als iemand er op de laptop om vraagt.
+const ANDER = '<button class="wissel" data-quizmaster="zoek">Andere quizmaster</button>', TOCH_NIET = '<button class="wissel" data-quizmaster="stop">Toch niet</button>';
+const meesterCode = () => `${location.origin}/?r=${s.code}&m=${s.claim}`;
+
+// Lagen boven het toneel: aftellen naar middernacht, en tijdens het spel een quizmaster die is weggevallen of wordt afgelost.
+let jaar = 0, wachtTik = 0;
 function over() {
-  const el = document.getElementById('over');
-  const wil = s.middernacht ? 'nacht' : !s.meester && s.fase !== 'lobby' ? 'weg' : '';
+  const el = document.getElementById('over'), html = document.documentElement;
+  // Een hapering van een paar tellen hoeft niemand te zien.
+  if (s.meester || s.zoekt) { clearTimeout(wachtTik); wachtTik = 0; html.classList.remove('wacht'); }
+  else wachtTik ||= setTimeout(() => html.classList.add('wacht'), 2500);
+  const wil = s.middernacht ? 'nacht' : s.fase === 'lobby' ? '' : s.zoekt ? s.claim : 'baas';
   if (el.dataset.wat === wil) return;
   el.dataset.wat = wil;
   if (wil === 'nacht') {
@@ -447,7 +461,8 @@ function over() {
     jaar = nu.getMonth() === 0 && nu.getDate() === 1 ? 0 : nu.getFullYear() + 1;
     el.innerHTML = '<div class="waas"><canvas></canvas><div><p id="nachtboven"></p><span class="groot" id="nachttel"></span></div></div>';
     if (!jaar) feestjaar(nu.getFullYear());
-  } else el.innerHTML = wil === 'weg' ? `<div class="hoek qr klein">${qr(`${location.origin}/?r=${s.code}&m=${s.claim}`)}<span>Quizmaster weg?</span><small>Scan om het over te nemen</small></div>` : '';
+  } else el.innerHTML = !wil ? '' : wil === 'baas' ? `<div class="baas"><b>Even wachten op de quizmaster</b>${ANDER}</div>`
+    : `<div class="hoek qr klein">${qr(meesterCode())}<span>Nieuwe quizmaster</span><small>Scan met je eigen telefoon</small>${TOCH_NIET}</div>`;
 }
 function feestjaar(j) {
   document.getElementById('nachtboven').textContent = 'Gelukkig nieuwjaar!';

@@ -20,12 +20,13 @@ export function mijnSleutel() {
 }
 
 function thuis() {
-  const oud = lees('quiz-tv');
+  const oud = lees('quiz-tv'), leid = lees('quiz-meester'), nog = leid && Date.now() - leid.tijd < 12 * 3600_000; // was deze telefoon vanavond de quizmaster?
   app.innerHTML = `<div class="start">
     <h1>${esc(NAAM)}</h1>
     <p class="uitleg">Open deze pagina eerst op het scherm dat iedereen ziet: de tv, of een laptop die je naar de tv streamt.</p>
     <div class="blok">
-      <button class="knop hoofd" id="tv">Dit scherm is de tv</button>
+      ${nog ? `<a class="knop hoofd" href="/?r=${esc(leid.code)}&m">Verder als quizmaster van kamer ${esc(leid.code)}</a>` : ''}
+      <button class="knop${nog ? '' : ' hoofd'}" id="tv">Dit scherm is de tv</button>
       ${oud ? `<button class="knop" id="verder">Verder met kamer ${esc(oud.code)}</button>` : ''}
     </div>
     <form id="mee">

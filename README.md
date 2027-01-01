@@ -2,9 +2,11 @@
 
 Een quiz voor op de tv, met één telefoon per team als drukknop en een telefoon voor de quizmaster.
 
-- **Tv of laptop:** open de site en kies "Dit scherm is de tv". Er verschijnen twee QR-codes.
-- **Quizmaster:** scant de kleine code, kiest de rondes en beoordeelt de antwoorden.
-- **Teams:** scannen de grote code. Er kunnen zes teams meedoen.
+- **Tv of laptop:** open de site en kies "Dit scherm is de tv". Er verschijnt een QR-code voor de quizmaster.
+- **Quizmaster:** scant die code, kiest de rondes en beoordeelt de antwoorden.
+- **Teams:** hun code verschijnt zodra de quizmaster binnen is. Er kunnen zes teams meedoen.
+
+Wie de eerste code scant, is de quizmaster. Daarna komt alleen die telefoon er nog in. Valt hij weg, dan staat er op de tv "Even wachten op de quizmaster" en gaat hij verder zodra de quiz weer open is. Moet een andere telefoon het overnemen? Beweeg de muis op de laptop en klik op "Andere quizmaster". Dan verschijnt er een nieuwe code.
 
 ## Spelvormen
 
