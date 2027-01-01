@@ -271,7 +271,7 @@ function teken() {
   if (s.fase === 'opdracht') tekening = { i: null, lijnen: [] }; // elke beurt begint op een leeg vel, ook na een pauze
   const vlak = s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.rustig, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.vraag?.sec, s.rustig, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;

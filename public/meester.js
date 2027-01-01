@@ -84,7 +84,7 @@ export function startMeester(code, claim) {
   // Teken het!: eerst kiest de quizmaster een woord, uit de lijst of zelf bedacht. Daarna start de tijd.
   function kiesTekening(v, t) {
     const kop = `<section class="beurtnu" style="--k:${KLEUR[t?.kleur ?? 0]}"><span>${esc(t?.naam ?? '')}</span></section>`;
-    if (v.gekozen) return [`${kop}<section><p>Dit gaat de tekenaar tekenen:</p><div class="aw woord"><b>${esc(v.antwoord)}</b></div><p>De tekenaar ziet het op de telefoon van het team. Kan die nog niet lezen? Fluister het even in.</p></section>`,
+    if (v.gekozen) return [`${kop}<section><p>Dit gaat de tekenaar tekenen:</p><div class="aw woord"><b>${esc(v.antwoord)}</b></div><p>De tekenaar ziet het op de telefoon van het team. Kan die nog niet lezen? Fluister het even in.</p>${v.tijden ? `<h2>Hoeveel tijd?</h2><div class="tijdkeus">${v.tijden.map(x => `<button class="knop" data-sec="${x}" aria-pressed="${x === v.sec}">${x} seconden</button>`).join('')}</div>` : ''}</section>`,
       `<button class="knop" data-doe="wissel">Iets anders</button><button class="knop hoofd" data-doe="volgende">Start ${v.sec} seconden</button>`];
     const soorten = [...new Set(s.woorden.map(w => w.soort))];
     return [`${kop}<section><h2>Wat gaat dit team tekenen?</h2><form id="zelf"><label for="eigen">Bedenk zelf iets</label><div class="rij"><input id="eigen" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Bijvoorbeeld: tante in de sloot"><button class="knop">Kies</button></div></form></section>
@@ -174,6 +174,7 @@ export function startMeester(code, claim) {
     if (d.doe === 'start') lijn.zend({ t: 'start', rondes: volgorde(), door });
     else if (d.doe) lijn.zend({ t: d.doe, op: `${s.i}/${s.fase}/${s.beurt ?? ''}`, punten: d.punten ? +d.punten : undefined });
     else if (d.woord) kiesWoord({ id: d.woord });
+    else if (d.sec) lijn.zend({ t: 'tekentijd', sec: +d.sec });
     else if (d.zwaar) lijn.zend({ t: 'niveau', op: `${s.i}/${s.fase}/${s.beurt ?? ''}`, zwaar: d.zwaar === '1' });
     else if ('verras' in d) { const vers = s.woorden.filter(w => !w.al), uit = vers.length ? vers : s.woorden; kiesWoord({ id: uit[Math.floor(Math.random() * uit.length)].id }); }
     else if (d.kroon) lijn.zend({ t: 'kroon', team: +d.kroon });

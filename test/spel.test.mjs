@@ -491,3 +491,13 @@ test('Teken het!: de quizmaster kiest uit minstens 25 woorden of typt zelf iets'
   assert.deepEqual([k.fase, spel.huidigeVraag(k).antwoord], ['opdracht', 'Vuurtoren']);
   spel.wissel(k); spel.teamWeg(k, 2, 0); assert.deepEqual([k.fase, k.beurt], ['opdracht', 1]);
 });
+
+test('Teken het! voor kinderen: de quizmaster kiest 25 of 35 seconden', () => {
+  const k = doe(2, 'k-teken'), sec = () => spel.zicht(k, 'tv', 0).vraag.sec;
+  assert.deepEqual([spel.zicht(k, 'meester', 0).vraag.tijden, sec()], [[25, 35], 25]);
+  assert.ok(!spel.kiesTijd(k, 60) && !spel.kiesTijd(k, '35') && spel.kiesTijd(k, 35)); assert.equal(sec(), 35);
+  stelIn(k); spel.volgende(k, 1000); assert.deepEqual([k.fase, k.eind], ['doen', 36000]); assert.ok(!spel.kiesTijd(k, 25)); // tijdens het tekenen ligt het vast
+  spel.goed(k); spel.volgende(k); assert.equal(sec(), 35); // de volgende beurt houdt de keuze
+  spel.kiesTijd(k, 25); stelIn(k); spel.volgende(k, 0); assert.equal(k.eind, 25000);
+  const v = doe(2, 'v-teken'); v.tekenSec = 35; assert.ok(!spel.kiesTijd(v, 35)); assert.deepEqual([spel.zicht(v, 'tv', 0).vraag.sec, spel.zicht(v, 'meester', 0).vraag.tijden], [25, null]);
+});

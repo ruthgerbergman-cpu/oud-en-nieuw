@@ -278,3 +278,5 @@ details[open] { display: grid; gap: .7rem; }
 .durf { width: min(88vw, 26rem); display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .durf button { min-height: 8rem; display: grid; place-content: center; gap: .4rem; border-radius: 1rem; background: var(--nacht); color: var(--papier); font-weight: 800; font-size: 1.35rem; }
 .durf b { font-family: var(--kop); font-weight: 400; font-size: 1.6rem; color: var(--vonk); }
+.tijdkeus { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.tijdkeus [aria-pressed="true"] { border-color: var(--vonk); color: var(--vonk); }
