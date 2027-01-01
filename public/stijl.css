@@ -280,3 +280,47 @@ details[open] { display: grid; gap: .7rem; }
 .durf b { font-family: var(--kop); font-weight: 400; font-size: 1.6rem; color: var(--vonk); }
 .tijdkeus { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .tijdkeus [aria-pressed="true"] { border-color: var(--vonk); color: var(--vonk); }
+
+/* Het Grote Rad. Alleen de schijf beweegt: dat houdt het beeld rustig genoeg voor een draadloze tv. */
+.rad { position: relative; aspect-ratio: 1; }
+.rad > svg { position: absolute; display: block; }
+.rad .wiel { position: absolute; inset: 0; overflow: hidden; } /* de hoeken van de draaiende schijf mogen de pagina niet groter maken */
+.rad .schijf, .rad .rand { display: block; inset: 0; width: 100%; height: 100%; }
+.rad .schijf { will-change: transform; }
+.rad .radvak { transition: opacity .5s; }
+.rad .radvak.uit { opacity: .32; } /* de schijf eronder is donker, dus het gekozen vak licht op */
+.rad .naaf { width: 24%; left: 38%; top: 38%; }
+.rad .pijl { width: 12%; left: 44%; top: -5.8%; transform-origin: 50% 23%; filter: drop-shadow(0 .2rem 0 rgb(0 0 0 / .35)); }
+.lamp { fill: #fffbe8; animation: lamp 1.2s steps(1) infinite; }
+.lamp.om { animation-delay: -.6s; }
+@keyframes lamp { 0% { fill: #fffbe8; } 50% { fill: #a8660c; } }
+[data-staat="draait"] .lamp { animation-duration: .36s; } [data-staat="draait"] .lamp.om { animation-delay: -.18s; }
+[data-staat="klaar"] .lamp { animation-duration: .2s; animation-iteration-count: 12; } [data-staat="klaar"] .lamp.om { animation-delay: -.1s; }
+html.rustig .lamp { animation: none; } html.rustig .lamp.om { fill: #a8660c; }
+.toneel > .rad { position: absolute; width: 34rem; right: 2rem; top: 4.9rem; }
+.stralen { position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at calc(100% - 19rem) 21.9rem, rgb(255 255 255 / .05) 0 7.5deg, transparent 0 15deg); }
+.kleur .stralen { background: repeating-conic-gradient(from 0deg at calc(100% - 19rem) 21.9rem, rgb(255 255 255 / .24) 0 7.5deg, transparent 0 15deg); }
+.toneel > .stralen ~ .regel { position: relative; z-index: 2; }
+.radtekst { position: relative; width: calc(100% - 35.5rem); flex: 1; min-height: 0; display: grid; gap: 1rem; align-content: center; justify-items: start; }
+.radtekst > * { animation: plof .45s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+.radnaam { line-height: 1.05; }
+.raduitleg { font-size: 1.7rem; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+@keyframes plof { from { scale: .6; opacity: 0; } }
+html.rustig .radtekst > * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lamp, .radtekst > * { animation: none; } }
+
+/* Het rad op de teamtelefoon */
+.team .rad { --b: min(88vw, 100dvh - 15rem); width: var(--b); margin-top: 1rem; }
+.draai { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; font-family: var(--kop); font-size: calc(var(--b) * .064); background: #ff7a66; color: var(--inkt); border: .3rem solid var(--inkt); box-shadow: 0 .5rem 0 #a33, 0 .5rem 0 .3rem var(--inkt); animation: klop 1.1s ease-in-out infinite; }
+.draai:active, .draai:disabled { translate: 0 .4rem; box-shadow: 0 .1rem 0 #a33, 0 .1rem 0 .3rem var(--inkt); animation: none; }
+@keyframes klop { 50% { scale: 1.07; } }
+.delen { grid-template-columns: 1fr; }
+.team .delen button { min-height: 5.2rem; grid-template-columns: 3.4rem auto; justify-content: start; align-items: center; gap: 1rem; padding: .6rem 1.3rem; background: var(--k); color: var(--inkt); border: .2rem solid var(--inkt); }
+.delen svg { width: 3.4rem; height: 3.4rem; }
+@media (orientation: landscape) and (max-height: 32rem) { .team .rad { --b: calc(100dvh - 8rem); } .raddubbel { display: none; } .team .delen { width: 90vw; grid-template-columns: repeat(3, 1fr); } }
+
+/* Het rad bij de quizmaster */
+.raddelen { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 0 .8rem 2.4rem; }
+.raddelen p { width: 100%; }
+.raddelen button { min-height: 2.75rem; padding: .4rem .9rem; border-radius: .7rem; background: var(--nacht); border: 2px solid var(--lijn); font-weight: 600; color: var(--mist); text-decoration: line-through; }
+.raddelen button[aria-pressed="true"] { border-color: var(--vonk); color: var(--papier); text-decoration: none; }

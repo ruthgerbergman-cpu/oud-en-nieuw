@@ -85,14 +85,18 @@ test('een hele quiz loopt door tot het einde', () => {
     if (k.fase === 'kies') { const v = spel.huidigeVraag(k); spel.kies(k, 1, v.schat ?? v.goed, true, 0); }
     if (k.fase === 'doen') { if (k.beurt) spel.goed(k); else spel.klaar(k); }
     if (k.fase === 'oordeel') spel.kroon(k, 1);
+    if (k.fase === 'rad' && k.eind != null) spel.tijdVoorbij(k, k.eind);
+    if (k.fase === 'rad') spel.kiesDeel(k, 'teken', 0);
     stelIn(k);
     spel.volgende(k); n++;
   }
   assert.equal(k.fase, 'einde');
   // Titel én artiest is 2 punten, Wie ben ik bij de eerste aanwijzing 5, schatten 2, Hints is bij één team vier beurten, Teken het! drie,
   // en drie groepsopdrachten van 5 punten.
-  const gewoon = RONDES.filter(r => !r.doe).flatMap(r => r.vragen).reduce((a, x) => a + (x.tips ? 5 : x.schat != null ? 2 : x.max ?? 1), 0);
-  assert.equal(k.teams[0].punten, gewoon + 4 + 4 + 3 + 3 + 15);
+  // Het rad telt apart: gewoon 1 punt, Wie ben ik 5, en alles met Dubbel twee keer.
+  const rad = k.stapel.filter(x => x.rad).reduce((a, x) => a + (x.worpen.includes('wie') ? 5 : 1) * (x.dubbel ? 2 : 1), 0);
+  const gewoon = RONDES.filter(r => !r.doe && !r.bron).flatMap(r => r.vragen).reduce((a, x) => a + (x.tips ? 5 : x.schat != null ? 2 : x.max ?? 1), 0);
+  assert.equal(k.teams[0].punten, gewoon + 4 + 4 + 3 + 3 + 15 + rad);
 });
 
 test('volwassenenmuziek: titel of artiest is 1 punt, allebei 2. Andere vragen blijven 1 punt', () => {
@@ -457,7 +461,7 @@ test('elke vraag is compleet', () => {
 });
 
 test('kinderrondes: een leeftijd erbij, en twee rondes waarvoor je niet hoeft te lezen', () => {
-  for (const r of RONDES.filter(r => r.doel === 'k')) assert.ok([5, 7, 8].includes(r.vanaf), r.id);
+  for (const r of RONDES.filter(r => r.doel === 'k' && !r.bron)) assert.ok([5, 7, 8].includes(r.vanaf), r.id);
   assert.ok(rondeLijst().filter(r => r.doel === 'v').every(r => r.vanaf === undefined));
   const plaat = RONDES.find(r => r.id === 'k-plaatjes').vragen, kijk = RONDES.find(r => r.id === 'k-kijk').vragen;
   for (const v of plaat) {
@@ -500,4 +504,108 @@ test('Teken het! voor kinderen: de quizmaster kiest 25 of 35 seconden', () => {
   spel.goed(k); spel.volgende(k); assert.equal(sec(), 35); // de volgende beurt houdt de keuze
   spel.kiesTijd(k, 25); stelIn(k); spel.volgende(k, 0); assert.equal(k.eind, 25000);
   const v = doe(2, 'v-teken'); v.tekenSec = 35; assert.ok(!spel.kiesTijd(v, 35)); assert.deepEqual([spel.zicht(v, 'tv', 0).vraag.sec, spel.zicht(v, 'meester', 0).vraag.tijden], [25, null]);
+});
+
+// Het Grote Rad. reeks: een vaste rij in plaats van toeval, zodat elke uitkomst na te rekenen is.
+const reeks = zaad => () => (zaad = (zaad * 16807) % 2147483647) / 2147483647;
+function rad(n, ronde = 'v-rad', kans = reeks(7), delen) {
+  const k = spel.nieuweKamer('BCDF', 'c', 't');
+  if (delen) k.radDelen = delen;
+  for (let i = 1; i <= n; i++) spel.teamErbij(k, `Team ${i}`, `s${i}`);
+  assert.ok(spel.start(k, [ronde], false, kans)); spel.volgende(k);
+  return k;
+}
+const beurt = (k, ...worpen) => { k.stapel[k.i] = { ...k.stapel[k.i], worpen }; };
+const landen = k => { assert.ok(k.eind != null); spel.tijdVoorbij(k, k.eind); assert.equal(k.eind, null); };
+
+test('het rad: elk team even vaak, één keer Dubbel, en Dubbel nooit bij Wie ben ik', () => {
+  for (const ronde of ['v-rad', 'k-rad']) for (const delen of [['hints', 'teken', 'wie'], ['hints', 'wie'], ['teken', 'wie'], ['hints', 'teken']]) for (let n = 1; n <= 6; n++) for (let z = 1; z < 30; z++) {
+    const k = rad(n, ronde, reeks(z), delen), per = k.stapel.filter(x => x.rad), keer = [0, 4, 4, 3, 2, 2, 2][n];
+    assert.equal(per.length, n * keer);
+    per.forEach((x, i) => assert.equal(x.team, i % n + 1)); // om de beurt
+    for (let t = 1; t <= n; t++) {
+      const w = per.filter(x => x.team === t).map(x => x.worpen.join('+'));
+      assert.equal(w.filter(x => x.startsWith('dubbel')).length, 1);
+      assert.ok(!w.includes('dubbel+wie') && !w.includes('dubbel+kies'));
+      assert.equal(w.filter(x => x === 'kies').length, keer > 2 ? 1 : 0);
+      assert.ok(w.every(x => x === 'kies' || delen.includes(x.split('+').pop())));
+    }
+  }
+});
+
+test('het rad stopt altijd op het vak dat bedoeld is, en nooit op de rand', () => {
+  const k = rad(2), kans = reeks(3);
+  for (const delen of [['hints', 'teken', 'wie'], ['hints', 'wie']]) for (const wat of [...delen, 'dubbel', 'kies']) for (let z = 0; z < 60; z++) {
+    k.stapel[k.i] = { rad: 'v-rad', team: 1, delen, worpen: [wat], n: 0 }; k.eind = null;
+    assert.ok(spel.draai(k, 0, 1, kans));
+    const it = k.stapel[k.i], vakken = spel.radVakken(delen), stap = 360 / vakken.length, onder = ((-it.hoek % 360) + 360) % 360 / stap;
+    assert.equal(vakken[Math.round(onder) % vakken.length], wat);
+    assert.ok(Math.abs(onder - Math.round(onder)) <= .43, `${onder}`);
+    assert.ok(it.hoek - it.van >= 360 * 7 && it.hoek - it.van < 360 * 8);
+  }
+});
+
+test('alleen het team dat aan de beurt is draait, en niet twee keer', () => {
+  const k = rad(2); beurt(k, 'hints');
+  assert.equal(k.fase, 'rad'); assert.equal(k.beurt, 1);
+  assert.equal(spel.draai(k, 100, 2), false); assert.ok(spel.draai(k, 100, 1)); assert.equal(k.eind, 100 + spel.DRAAI_MS);
+  assert.equal(spel.draai(k, 200, 1), false); spel.volgende(k, 300); assert.equal(k.fase, 'rad'); // tijdens het draaien gebeurt er niets
+  assert.equal(spel.zicht(k, 'tv', 0).rad.staat, 'draait'); landen(k); assert.equal(spel.zicht(k, 'tv', 0).rad.staat, 'hints');
+  assert.equal(spel.draai(k, 9000, 1), false); spel.volgende(k, 9000);
+  assert.equal(k.fase, 'opdracht'); assert.equal(k.beurt, 1); assert.equal(spel.zicht(k, 'tv', 0).vraag.doe, 'hints'); assert.equal(spel.zicht(k, 'tv', 0).vraag.gekozen, false);
+});
+
+test('niemand kan vooraf zien wat eruit komt', () => {
+  const k = rad(2); beurt(k, 'dubbel', 'teken');
+  for (const rol of ['tv', 'meester', 'team']) assert.ok(!JSON.stringify(spel.zicht(k, rol, 0)).includes('worpen'));
+  spel.draai(k, 0, 1); const z = spel.zicht(k, 'team', 0).rad; assert.equal(z.staat, 'draait'); assert.equal(z.dubbel, false);
+});
+
+test('Dubbel: nog een keer draaien, en dan telt de opdracht twee keer', () => {
+  const k = rad(2); beurt(k, 'dubbel', 'hints');
+  spel.draai(k, 0, 1); landen(k); assert.equal(spel.zicht(k, 'tv', 0).rad.staat, 'dubbel');
+  const van = k.radhoek; assert.ok(spel.draai(k, 9000, 1)); assert.equal(k.stapel[k.i].van, van); landen(k); assert.ok(spel.zicht(k, 'tv', 0).rad.dubbel);
+  spel.volgende(k, 20000); assert.ok(spel.zicht(k, 'tv', 0).dubbel); spel.kiesNiveau(k, true, 1); spel.volgende(k, 20000); spel.goed(k); assert.equal(k.teams[0].punten, 6);
+  spel.volgende(k); assert.equal(k.beurt, 2); assert.equal(spel.zicht(k, 'tv', 0).dubbel, false);
+  beurt(k, 'dubbel', 'teken'); spel.draai(k, 0, 2); landen(k); spel.draai(k, 0, 2); landen(k); spel.volgende(k); spel.kiesWoord(k, { woord: 'Kat' }); spel.volgende(k); spel.goed(k); assert.equal(k.teams[1].punten, 2);
+});
+
+test('Kies zelf: alleen het eigen team of de quizmaster, en alleen wat op het rad staat', () => {
+  const k = rad(2, 'v-rad', reeks(7), ['hints', 'wie']); beurt(k, 'kies');
+  assert.equal(spel.kiesDeel(k, 'hints', 0, 1), false); // eerst draaien
+  spel.draai(k, 0, 1); assert.equal(spel.kiesDeel(k, 'hints', 0, 1), false); landen(k);
+  spel.volgende(k); assert.equal(k.fase, 'rad'); // verder kan pas na het kiezen
+  assert.equal(spel.kiesDeel(k, 'hints', 0, 2), false); assert.equal(spel.kiesDeel(k, 'teken', 0, 1), false); assert.ok(spel.kiesDeel(k, 'hints', 0, 1)); assert.equal(k.fase, 'opdracht');
+});
+
+test('Wie ben ik op het rad: voor alle teams, en steeds een andere', () => {
+  for (const ronde of ['v-rad', 'k-rad']) {
+    const k = rad(4, ronde), gezien = new Set(); let n = 0;
+    while (k.fase !== 'einde') {
+      beurt(k, 'wie'); spel.draai(k, 0, k.beurt); landen(k); spel.volgende(k, 0); n++;
+      assert.equal(k.fase, 'open'); assert.equal(k.beurt, null); gezien.add(spel.huidigeVraag(k).id);
+      assert.ok(spel.druk(k, 3, 0)); spel.goed(k); spel.volgende(k);
+    }
+    assert.equal(gezien.size, n); assert.equal(n, 8); assert.equal(k.teams[2].punten, 40);
+    assert.ok(!k.gespeeld.includes(ronde)); // het rad mag je vaker spelen
+  }
+});
+
+test('vertrekt het team dat draait, dan is het volgende team aan de beurt', () => {
+  const k = rad(3); beurt(k, 'hints'); spel.draai(k, 0, 1); spel.teamWeg(k, 1, 0);
+  assert.equal(k.fase, 'rad'); assert.equal(k.beurt, 2); assert.equal(k.eind, null); assert.ok(spel.draai(k, 0, 2));
+  spel.teamWeg(k, 3, 0); assert.equal(k.fase, 'rad'); assert.equal(k.beurt, 2);
+});
+
+test('terug naar de rondes tijdens het draaien, en daarna weer verder', () => {
+  const k = rad(2); beurt(k, 'teken'); spel.draai(k, 0, 1); spel.naarLobby(k, 100); assert.equal(k.fase, 'lobby');
+  assert.equal(spel.zicht(k, 'meester', 0).pauze.doe, 'rad');
+  spel.verder(k, 200); assert.equal(k.fase, 'rad'); assert.equal(k.eind, null); assert.equal(spel.zicht(k, 'tv', 0).rad.staat, 'teken'); spel.volgende(k); assert.equal(k.fase, 'opdracht');
+});
+
+test('de vragen achter het rad staan niet in de lijst en zijn nergens dubbel', () => {
+  assert.ok(rondeLijst().some(r => r.id === 'v-rad' && r.rad) && !rondeLijst().some(r => r.id.includes('radwie')));
+  const k = spel.nieuweKamer('BCDF', 'c', 't'); spel.teamErbij(k, 'A', 'a'); assert.ok(!spel.start(k, ['v-radwie']));
+  const namen = RONDES.filter(r => r.soort === 'wie').flatMap(r => r.vragen.map(v => v.antwoord)); assert.equal(new Set(namen).size, namen.length);
+  for (const v of RONDES.filter(r => r.bron).flatMap(r => r.vragen)) { assert.equal(v.tips.length, 5); assert.ok(v.tips.every(t => !t.toLowerCase().includes(v.antwoord.split(' ').pop().toLowerCase())), v.antwoord); }
 });

@@ -24,6 +24,17 @@ function toon(f, start, duur, { soort = 'triangle', sterk = .2, naar = f, filter
   uit.connect(g).connect(ac.destination); o.start(t); o.stop(t + duur + .05);
 }
 
+// Ruis is het begin van elk slagwerk: een tik op hout, een roffel, een bekken of klappende handen.
+let korrel = null;
+function ruis(start, duur, { soort = 'bandpass', f = 2000, naar = f, scherp = 1, sterk = .2, op = .002 } = {}) {
+  if (!ac) return;
+  if (!korrel) { korrel = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = korrel.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = ac.currentTime + start, b = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain();
+  b.buffer = korrel; b.loop = true; q.type = soort; q.Q.value = scherp; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(naar, t + duur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(sterk, t + op); g.gain.exponentialRampToValueAtTime(.0001, t + duur);
+  b.connect(q).connect(g).connect(ac.destination); b.start(t, Math.random()); b.stop(t + duur + .05);
+}
+
 // Speelt een achtergronddeuntje tot er een andere sleutel (of niets) wordt gevraagd.
 export function speelDeun(sleutel, { soort, nr = 0, wacht = 0, sterk = 1 } = {}) {
   if ((deun?.sleutel ?? null) === (sleutel ?? null)) { deun?.bed.gain.setTargetAtTime(sterk, ac.currentTime, .05); return; }
@@ -51,5 +62,14 @@ export const geluid = {
   erbij: () => toon(500, 0, .15, { naar: 900 }),
   ronde: () => [392, 523, 659].forEach((f, i) => toon(f, i * .12, .25)),
   feest: () => [523, 523, 523, 698, 880, 784, 1047].forEach((f, i) => toon(f, i * .15, i === 6 ? 1 : .2)),
+  // Het rad: een houten tik per pen, een zwieper bij de start, een roffel vlak voor het eind en dan bekken, bellen en applaus.
+  radtik: snel => { const f = 1300 + 900 * snel; ruis(0, .05, { f, scherp: 1.6, sterk: 2.6 }); toon(700 + 260 * snel, 0, .05, { soort: 'sine', sterk: .4, naar: 320 }); },
+  radstart: () => { ruis(0, 1.1, { f: 350, naar: 4200, scherp: .8, sterk: 1.5, op: .4 }); ruis(.02, .3, { soort: 'lowpass', f: 180, naar: 60, sterk: 3 }); },
+  roffel: duur => { for (let t = 0; t < duur; t += .042) { const p = t / duur, q = p * p; ruis(t, .1, { f: 240, scherp: .5, sterk: .5 + 2.4 * q }); ruis(t, .05, { soort: 'highpass', f: 2600, sterk: .05 + .3 * q }); } },
+  radstil: () => {
+    ruis(0, 2.4, { soort: 'highpass', f: 4200, sterk: .38 }); ruis(0, .4, { soort: 'lowpass', f: 150, naar: 45, sterk: 2.4 });
+    [784, 1047, 1319, 1568].forEach((f, i) => { toon(f, .05 + i * .09, 1.1, { soort: 'sine', sterk: .12 }); toon(f * 2.76, .05 + i * .09, .35, { soort: 'sine', sterk: .035 }); });
+  },
+  applaus: (duur = 2.8) => { for (let i = 0; i < duur * 75; i++) { const t = .15 + Math.random() * duur, p = Math.min(1, t / .5) * (1 - (t / (duur + .2)) ** 2); ruis(t, .04 + Math.random() * .05, { f: 900 + Math.random() * 1300, scherp: 1.1, sterk: Math.max(.01, 1.2 * p) }); } },
   knal: () => toon(90 + Math.random() * 60, 0, .3, { soort: 'square', sterk: .08, naar: 30, filter: 500 }),
 };
