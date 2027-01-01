@@ -2,7 +2,7 @@ import { app, esc, KLEUR, verbind, blijfWakker, tel, loopt, getal, keusTekst } f
 import { mijnSleutel } from './app.js';
 import { tekenaar } from './tekenen.js';
 import { radHtml, maakRad, VAK, icoon } from './rad.js';
-import { bomSvg } from './bom.js';
+import { bomHtml, maakBom } from './bom.js';
 
 export function startTeam(code) {
   const sleutel = mijnSleutel();
@@ -59,6 +59,9 @@ export function startTeam(code) {
     tik(document.getElementById('stuur'), () => { if (koppelBom.getypt) geef(String(+koppelBom.getypt)); });
   }
 
+  let bom = null, bomloop = 0; // de lont op de telefoon is steeds even kort als die op de tv
+  function brandMee() { cancelAnimationFrame(bomloop); if (!bom || s.fase !== 'bom') return; bom.beeld(performance.now() - bom.sinds, matchMedia('(prefers-reduced-motion: reduce)').matches); bomloop = requestAnimationFrame(brandMee); }
+
   let rad = null, loopje = 0; // het rad op de eigen telefoon draait gelijk met de tv
   function draaiMee() { cancelAnimationFrame(loopje); if (!rad || s.rad?.staat !== 'draait') return; rad.beeld(); loopje = requestAnimationFrame(draaiMee); }
 
@@ -88,12 +91,12 @@ export function startTeam(code) {
     }
     else if (vr?.doe === 'bom' && s.fase === 'opdracht') {
       if (mijnBeurt) vol();
-      midden = `<div class="bomklein">${bomSvg()}</div>${mijnBeurt ? '<h1>Jullie beginnen!</h1><p>Ga dicht bij elkaar zitten. De lont gaat zo aan.</p>' : `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>begint met de bom. Daarna kan hij zomaar bij jullie zijn!</p>`}`;
+      midden = `<div class="bomklein">${bomHtml(s.ronde.doel)}</div>${mijnBeurt ? '<h1>Jullie beginnen!</h1><p>Ga dicht bij elkaar zitten. De lont gaat zo aan.</p>' : `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>begint met de bom. Daarna kan hij zomaar bij jullie zijn!</p>`}`;
     }
     else if (s.fase === 'bom' && mijnBeurt) {
       const p = s.bom.puzzel, rebus = s.bom.soort === 'rebus'; vol();
-      const kop = s.bom.wat === 'terug' ? 'Telt niet! Noem iets anders:' : s.bom.wat === 'fout' ? 'Fout! Probeer het nog eens:' : !p ? 'Noem:' : rebus ? 'Welk woord is dit?' : 'Reken uit:';
-      midden = `<p class="bomvraag${p ? ' puzzel' : ''}${rebus ? ' rebus' : ''}"><small>${kop}</small>${esc(p?.vraag ?? vr.antwoord)}</p>${!p ? `<button class="bomknop" id="door" aria-label="Geef de bom door">${bomSvg()}<b>DOOR!</b></button>`
+      const kop = s.bom.wat === 'sis' ? 'O nee...' : s.bom.wat === 'terug' ? 'Telt niet! Noem iets anders:' : s.bom.wat === 'fout' ? 'Fout! Probeer het nog eens:' : !p ? 'Noem:' : rebus ? 'Welk woord is dit?' : 'Reken uit:';
+      midden = `<p class="bomvraag${p ? ' puzzel' : ''}${rebus ? ' rebus' : ''}"><small>${kop}</small>${esc(p?.vraag ?? vr.antwoord)}</p>${!p ? `<button class="bomknop" id="door" aria-label="Geef de bom door">${bomHtml(s.ronde.doel)}<b>DOOR!</b></button>`
         : p.opties ? `<div class="bomkeus">${p.opties.map(o => `<button data-bom="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
           : `<output class="getypt" id="getypt"></output><div class="toetsen">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => `<button data-toets="${x}">${x}</button>`).join('')}<button data-toets="wis" aria-label="Wissen">Wis</button><button data-toets="0">0</button><button id="stuur" class="stuur">Door!</button></div>`}`;
       onder = !p ? (s.teams.length > 1 ? 'Noem iets en tik op de bom. Geef de telefoon daarna door in je team.' : 'Noem iets, tik op de bom en geef de telefoon door.') : rebus && vr.doe && /=/.test(p.vraag) ? 'De letters na = komen in de plaats van de letters ervoor.' : 'Overleggen mag. Goed? Dan springt de bom door.';
@@ -152,6 +155,7 @@ export function startTeam(code) {
       if (document.getElementById('woord')) { document.getElementById('woord').onclick = kijk; toonWoord(); }
       if (document.getElementById('vel')) pen.koppel();
       if (s.fase === 'bom' && mijnBeurt) koppelBom();
+      const plaat = app.querySelector('.bomplaat'); bom = plaat && maakBom(plaat.parentNode); if (bom && s.fase !== 'bom') bom.uit();
       const wiel = app.querySelector('.rad'); rad = wiel && maakRad(wiel);
       const dr = document.getElementById('draai');
       if (dr) { dr.disabled = s.rad.staat === 'draait'; dr.onclick = () => { dr.disabled = true; lijn.zend({ t: 'draai', i: s.i }); navigator.vibrate?.([30, 40, 30, 60, 30, 90, 30, 140, 30, 220, 30]); setTimeout(() => { if (s?.rad?.staat !== 'draait') dr.disabled = false; }, 1500); }; }
@@ -174,6 +178,7 @@ export function startTeam(code) {
       }
     }
     rad?.stand(s.rad, s.eind, false); draaiMee();
+    if (bom && s.bom) { bom.sinds = performance.now() - s.bom.sinds; if (s.bom.wat === 'sis') bom.sis(); } brandMee();
     if (tekent && s.fase === 'doen') pen.controleer(s.vel);
     if (s.fase === 'kies') toonKeus(); else { const f = app.querySelector('footer'); if (f && f.textContent !== onder) f.textContent = onder; }
     clearInterval(tijd);

@@ -303,18 +303,18 @@ html.rustig .lamp { animation: none; } html.rustig .lamp.om { fill: #a8660c; }
 .kleur .stralen { background: repeating-conic-gradient(from 0deg at calc(100% - 19rem) 21.9rem, rgb(255 255 255 / .24) 0 7.5deg, transparent 0 15deg); }
 .toneel > .stralen ~ .regel { position: relative; z-index: 2; }
 .radtekst { position: relative; width: calc(100% - 35.5rem); flex: 1; min-height: 0; display: grid; gap: 1rem; align-content: center; justify-items: start; }
-.radtekst > * { animation: plof .45s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+.radtekst > * { animation: radplof .45s cubic-bezier(.2, 1.6, .4, 1) backwards; }
 .radnaam { line-height: 1.05; }
 .raduitleg { font-size: 1.7rem; font-weight: 600; line-height: 1.3; text-wrap: balance; }
-@keyframes plof { from { scale: .6; opacity: 0; } }
+@keyframes radplof { from { scale: .6; opacity: 0; } }
 html.rustig .radtekst > * { animation: none; }
 @media (prefers-reduced-motion: reduce) { .lamp, .radtekst > * { animation: none; } }
 
 /* Het rad op de teamtelefoon */
 .team .rad { --b: min(88vw, 100dvh - 15rem); width: var(--b); margin-top: 1rem; }
-.draai { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; font-family: var(--kop); font-size: calc(var(--b) * .064); background: #ff7a66; color: var(--inkt); border: .3rem solid var(--inkt); box-shadow: 0 .5rem 0 #a33, 0 .5rem 0 .3rem var(--inkt); animation: klop 1.1s ease-in-out infinite; }
+.draai { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; font-family: var(--kop); font-size: calc(var(--b) * .064); background: #ff7a66; color: var(--inkt); border: .3rem solid var(--inkt); box-shadow: 0 .5rem 0 #a33, 0 .5rem 0 .3rem var(--inkt); animation: radklop 1.1s ease-in-out infinite; }
 .draai:active, .draai:disabled { translate: 0 .4rem; box-shadow: 0 .1rem 0 #a33, 0 .1rem 0 .3rem var(--inkt); animation: none; }
-@keyframes klop { 50% { scale: 1.07; } }
+@keyframes radklop { 50% { scale: 1.07; } }
 .delen { grid-template-columns: 1fr; }
 .team .delen button { min-height: 5.2rem; grid-template-columns: 3.4rem auto; justify-content: start; align-items: center; gap: 1rem; padding: .6rem 1.3rem; background: var(--k); color: var(--inkt); border: .2rem solid var(--inkt); }
 .delen svg { width: 3.4rem; height: 3.4rem; }
@@ -328,7 +328,7 @@ html.rustig .radtekst > * { animation: none; }
 
 /* De tikkende bom op de tv */
 .bomvlak { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 2.6rem; align-items: stretch; padding-top: .8rem; }
-.bomtekst { min-height: 0; display: grid; align-content: center; gap: .5rem; }
+.bomtekst { min-height: 0; display: grid; align-content: safe center; gap: .5rem; }
 .bomtekst > .bomvraag { background: var(--papier); color: var(--inkt); border: .3rem solid var(--inkt); border-radius: 1.4rem; padding: 1rem 1.6rem 1.2rem; margin-bottom: .6rem; display: grid; gap: .3rem; }
 .bomtekst small { font-size: 1.35rem; font-weight: 600; }
 .bomtekst .bomvraag b { font-family: var(--kop); font-weight: 400; line-height: 1.12; text-wrap: balance; }
@@ -348,13 +348,24 @@ html.rustig .radtekst > * { animation: none; }
 .midden.knal { justify-items: center; text-align: center; gap: .6rem; }
 .knalplaat { width: 40rem; height: 22rem; animation: klapuit .5s cubic-bezier(.1, 1.7, .3, 1); }
 @keyframes klapuit { from { transform: scale(.1) rotate(-25deg); } }
-.flits { position: fixed; inset: 0; background: #fff; animation: flits .8s forwards; }
-@keyframes flits { to { opacity: 0; } }
-.schud { animation: schud .6s; }
-@keyframes schud { 15%, 55% { translate: -1.2rem .6rem; } 35%, 75% { translate: 1.1rem -.7rem; } 90% { translate: -.3rem .2rem; } }
+.flits { position: fixed; inset: 0; background: #fff; animation: wegflits .8s forwards; }
+@keyframes wegflits { to { opacity: 0; } }
+.schud { animation: bomschud .6s; }
+@keyframes bomschud { 15%, 55% { translate: -1.2rem .6rem; } 35%, 75% { translate: 1.1rem -.7rem; } 90% { translate: -.3rem .2rem; } }
 html.rustig :is(.bomhok, .knalplaat, .vonk .ster) { animation: none; }
 
+/* De ijzeren bom van de volwassenen: donker podium, met achter de bom het licht van het team dat hem heeft */
+.bomplaat.ijzer { position: relative; aspect-ratio: 400 / 410; transform-origin: 48% 67%; will-change: transform; } .ijzer svg { display: block; width: 100%; height: 100%; }
+.ijzer canvas { position: absolute; left: -17.5%; top: -18.3%; width: 135%; height: 126.83%; pointer-events: none; }
+.toneel.echt { --op: var(--papier); background: radial-gradient(circle at 76% 62%, color-mix(in oklab, var(--vlak) 55%, #fff) 0, var(--vlak) 13%, color-mix(in oklab, var(--vlak) 46%, #0a121b) 31%, color-mix(in oklab, var(--vlak) 12%, #0a121b) 52%, #0a121b 74%); }
+.toneel.echt .regel, .toneel.echt .regel * { color: var(--papier); } .toneel.echt .wie { color: var(--vlak); } .toneel.echt .let { color: var(--vonk); }
+.toneel.echt .bomvlak { grid-template-columns: minmax(0, 1fr) 29rem; gap: 2rem; padding-top: 0; } .toneel.echt .bomhok { container-type: size; align-self: stretch; display: grid; place-items: center; }
+.toneel.echt .bomplaat { width: min(100cqw, 97cqh * 400 / 410); }
+.toneel:has(.knalplaat.echt) { background: radial-gradient(ellipse at 50% 36%, #8a2a0c 0, #42180f 30%, #171016 56%, #0a0f16 80%); }
+.knalplaat.echt { width: auto; height: auto; font: 400 min(10.5rem, 25vh)/1.05 var(--kop); margin-top: 1.4rem; padding: 0 .1em .06em; background: linear-gradient(#fffbe0 12%, #ffd23f 38%, #ff7a1a 66%, #d4200a 92%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 .3rem 0 #3a0d05) drop-shadow(0 0 2.2rem #ff6a1acc); rotate: -4deg; }
+
 /* De bom op de teamtelefoon */
+.team:has(.ijzer) { overflow: clip; } /* vonken buiten beeld maken de pagina niet breder */
 .bomklein { width: 9rem; margin: auto; } .bomklein .vonk { display: none; }
 .team .bomvraag { width: min(100vw - 2.4rem, 26rem); background: var(--papier); color: var(--inkt); border: .2rem solid var(--inkt); border-radius: 1.1rem; padding: .7rem 1rem .9rem; font-family: var(--kop); font-size: clamp(1.25rem, 6.4vw, 1.9rem); line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
 .team .bomvraag.puzzel { font-size: clamp(1.7rem, 9vw, 2.9rem); } .team .bomvraag.rebus { white-space: nowrap; }

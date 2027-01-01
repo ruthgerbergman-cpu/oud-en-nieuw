@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as spel from '../lib/spel.mjs';
@@ -88,7 +89,7 @@ test('een hele quiz loopt door tot het einde', () => {
     if (k.fase === 'oordeel') spel.kroon(k, 1);
     if (k.fase === 'rad' && k.eind != null) spel.tijdVoorbij(k, k.eind);
     if (k.fase === 'rad') spel.kiesDeel(k, 'teken', 0);
-    if (k.fase === 'bom') spel.tijdVoorbij(k, k.eind);
+    if (k.fase === 'bom') knal(k);
     stelIn(k);
     spel.volgende(k); n++;
   }
@@ -620,6 +621,15 @@ function bom(n, ronde = 'v-bom') {
   return k;
 }
 
+// Eerst schiet het laatste stukje lont weg, dan knalt hij.
+function knal(k) { assert.ok(spel.tijdVoorbij(k, k.eind)); assert.equal(k.fase, 'bom'); assert.equal(k.bom.wat, 'sis'); assert.ok(spel.tijdVoorbij(k, k.eind)); }
+
+test('de bom sist vlak voor de knal: dan kan niemand hem nog doorgeven', () => {
+  const k = bom(3); spel.bomDoor(k, 0, 3000, 1); const eind = k.eind; spel.tijdVoorbij(k, eind); assert.equal(k.fase, 'bom'); assert.equal(k.eind, eind + 650); const n = k.bom.n;
+  assert.equal(spel.bomDoor(k, n, eind + 100, 2), false); assert.equal(spel.bomDoor(k, n, eind + 100), false); assert.equal(spel.bomTerug(k, 1, n, eind + 100), false); assert.equal(k.beurt, 2);
+  assert.equal(spel.tijdVoorbij(k, eind + 600), false); spel.tijdVoorbij(k, eind + 650); assert.equal(k.fase, 'antwoord'); assert.equal(k.bom.bij, 2);
+});
+
 test('de bom: knalt na 20 tot 60 seconden, en geen scherm weet wanneer', () => {
   const k = doe(2, 'v-bom'); spel.kiesWoord(k, { woord: 'Dingen die stinken' });
   for (const [kans, ms] of [[0, 20_000], [.5, 40_000], [.999999, 60_000]]) { const x = structuredClone(k); spel.steekAan(x, 1000, () => kans); assert.equal(x.eind, 1000 + ms); }
@@ -652,11 +662,11 @@ test('telt niet: de bom gaat terug, ook als hij al een team verder is', () => {
 
 test('BOEM: bij volwassenen een punt eraf, bij kinderen een punt voor de anderen', () => {
   const k = bom(3); k.teams.forEach(t => { t.punten = 5; }); spel.bomDoor(k, 0, 3000, 1);
-  assert.equal(spel.tijdVoorbij(k, k.eind - 1), false); assert.ok(spel.tijdVoorbij(k, k.eind)); assert.equal(k.fase, 'antwoord');
+  assert.equal(spel.tijdVoorbij(k, k.eind - 1), false); knal(k); assert.equal(k.fase, 'antwoord');
   assert.deepEqual(k.teams.map(t => t.punten), [5, 4, 5]); assert.deepEqual(k.gestraft, [2]); assert.equal(spel.zicht(k, 'tv', 0).bom.bij, 2);
   spel.volgende(k); assert.equal(k.beurt, 2); // het volgende team begint
-  const kind = bom(3, 'k-bom'); kind.teams.forEach(t => { t.punten = 5; }); spel.tijdVoorbij(kind, kind.eind); assert.deepEqual(kind.teams.map(t => t.punten), [5, 6, 6]); assert.deepEqual(kind.winnaars, [2, 3]);
-  for (const zet of [x => { x.teams[1].punten = 5; }, x => { x.teams.forEach(t => { t.punten = 5; }); x.aftrek = false; }]) { const x = bom(2); zet(x); const was = x.teams.map(t => t.punten); spel.tijdVoorbij(x, x.eind); assert.deepEqual(x.teams.map(t => t.punten), [was[0], was[1] + 1]); } // staat op nul, of aftrek staat uit
+  const kind = bom(3, 'k-bom'); kind.teams.forEach(t => { t.punten = 5; }); knal(kind); assert.deepEqual(kind.teams.map(t => t.punten), [5, 6, 6]); assert.deepEqual(kind.winnaars, [2, 3]);
+  for (const zet of [x => { x.teams[1].punten = 5; }, x => { x.teams.forEach(t => { t.punten = 5; }); x.aftrek = false; }]) { const x = bom(2); zet(x); const was = x.teams.map(t => t.punten); knal(x); assert.deepEqual(x.teams.map(t => t.punten), [was[0], was[1] + 1]); } // staat op nul, of aftrek staat uit
 });
 
 test('de bom als een team vertrekt, bij een pauze en na een herstart', () => {
@@ -665,13 +675,13 @@ test('de bom als een team vertrekt, bij een pauze en na een herstart', () => {
   spel.teamWeg(k, 3, 7000); assert.notEqual(k.fase, 'bom'); // niemand meer over
   const p = bom(2); spel.bomDoor(p, 0, 3000, 1); spel.naarLobby(p, 4000); assert.equal(spel.zicht(p, 'tv', 0).bom, null); spel.verder(p, 9000);
   assert.equal(p.fase, 'opdracht'); assert.equal(p.beurt, 1); assert.equal(p.eind, null); assert.equal(spel.huidigeVraag(p).antwoord, 'Automerken'); spel.volgende(p, 9000); assert.equal(p.fase, 'bom'); assert.equal(p.bom.n, 0);
-  const h = JSON.parse(JSON.stringify(bom(2))); spel.tijdVoorbij(h, h.eind); assert.equal(h.fase, 'antwoord');
+  const h = JSON.parse(JSON.stringify(bom(2))); knal(h); assert.equal(h.fase, 'antwoord');
   const o = doe(2, 'v-bom'); spel.kiesWoord(o, { id: 'v-bom-0' }); spel.teamWeg(o, 1, 0); assert.equal(o.fase, 'opdracht'); assert.equal(o.beurt, 2);
 });
 
 test('de bom op het rad: daarna is gewoon het volgende team aan het rad', () => {
   const k = rad(2); beurt(k, 'bom'); spel.draai(k, 0, 1); landen(k); spel.volgende(k); assert.equal(k.fase, 'opdracht'); assert.equal(k.beurt, 1); assert.ok(spel.woorden(k).length >= 40);
-  spel.kiesWoord(k, { id: 'v-bom-1' }); spel.volgende(k, 0); assert.equal(k.fase, 'bom'); spel.bomDoor(k, 0, 2000, 1); spel.tijdVoorbij(k, k.eind); assert.equal(k.fase, 'antwoord'); assert.equal(k.teams[0].punten, 1); spel.volgende(k); assert.equal(k.fase, 'rad'); assert.equal(k.beurt, 2); assert.equal(k.bom, null);
+  spel.kiesWoord(k, { id: 'v-bom-1' }); spel.volgende(k, 0); assert.equal(k.fase, 'bom'); spel.bomDoor(k, 0, 2000, 1); knal(k); assert.equal(k.fase, 'antwoord'); assert.equal(k.teams[0].punten, 1); spel.volgende(k); assert.equal(k.fase, 'rad'); assert.equal(k.beurt, 2); assert.equal(k.bom, null);
 });
 
 test('onderwerpen voor de bom: genoeg, kort genoeg en nergens dubbel', () => {
@@ -712,4 +722,8 @@ test('rebussen: letters kloppen, geen dubbele, en niet twee keer dezelfde tot al
     }
     const gehad = []; for (let i = 0; i < l.length; i++) gehad.push(maakPuzzel('rebus', doel, gehad).vraag); assert.equal(new Set(gehad).size, l.length); assert.ok(maakPuzzel('rebus', doel, gehad).op);
   }
+});
+
+test('elk effect in de opmaak heeft een eigen naam, anders neemt het ene het andere over', () => {
+  const namen = [...readFileSync(new URL('../public/stijl.css', import.meta.url), 'utf8').matchAll(/@keyframes ([\w-]+)/g)].map(m => m[1]); assert.equal(new Set(namen).size, namen.length, namen.filter((n, i) => namen.indexOf(n) !== i).join());
 });

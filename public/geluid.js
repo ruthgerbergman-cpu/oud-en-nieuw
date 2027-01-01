@@ -71,10 +71,11 @@ export const geluid = {
     [784, 1047, 1319, 1568].forEach((f, i) => { toon(f, .05 + i * .09, 1.1, { soort: 'sine', sterk: .12 }); toon(f * 2.76, .05 + i * .09, .35, { soort: 'sine', sterk: .035 }); });
   },
   applaus: (duur = 2.8) => { for (let i = 0; i < duur * 75; i++) { const t = .15 + Math.random() * duur, p = Math.min(1, t / .5) * (1 - (t / (duur + .2)) ** 2); ruis(t, .04 + Math.random() * .05, { f: 900 + Math.random() * 1300, scherp: 1.1, sterk: Math.max(.01, 1.2 * p) }); } },
-  // De bom: tik en tak om en om, steeds scherper. mis: fout, of telt niet. hup: hij springt naar het volgende team. lont: sissend aangestoken. boem: de knal.
+  // De bom: tik en tak om en om, steeds scherper. mis: fout, of telt niet. sis: het laatste stukje lont. hup: hij springt naar het volgende team. lont: sissend aangestoken. boem: de knal.
   bomtik: (n, p) => { const f = (n % 2 ? 1250 : 1750) + 900 * p; ruis(0, .05, { f, scherp: 2.2, sterk: 2.2 + 1.6 * p }); toon(f * .55, 0, .06, { soort: 'square', sterk: .1 + .06 * p, filter: 2600 }); if (p > .55) toon(70, 0, .12, { soort: 'sine', sterk: .34 * p, naar: 45 }); },
   mis: () => { toon(185, 0, .15, { soort: 'square', sterk: .3, filter: 1400 }); toon(139, .17, .34, { soort: 'square', sterk: .34, filter: 1400 }); },
   hup: () => { toon(260, 0, .22, { soort: 'triangle', sterk: .34, naar: 920 }); toon(980, .2, .12, { soort: 'sine', sterk: .2 }); },
+  sis: () => { ruis(0, .68, { soort: 'highpass', f: 2600, naar: 9000, sterk: .7, op: .55 }); toon(320, 0, .66, { soort: 'sawtooth', sterk: .1, naar: 1500, filter: 2400 }); },
   lont: () => { ruis(0, 1.5, { soort: 'highpass', f: 5200, sterk: .22, op: .2 }); ruis(0, .25, { f: 2600, scherp: .7, sterk: .8 }); },
   boem: () => {
     ruis(0, 2.6, { soort: 'lowpass', f: 1500, naar: 60, scherp: .5, sterk: .95, op: .004 }); ruis(0, .18, { soort: 'highpass', f: 1800, sterk: .3 });

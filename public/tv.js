@@ -8,7 +8,8 @@ import { confetti } from './confetti.js';
 import { zoekFragment } from './kies.js';
 import { schets } from './schets.js';
 import { radHtml, maakRad, VAK } from './rad.js';
-import { bomSvg, knalSvg, maakBom } from './bom.js';
+import { bomHtml, knalHtml, maakBom } from './bom.js';
+import { vuurbal } from './ijzer.js';
 
 let tekening = { i: null, lijnen: [] }, vel = null; // Teken het!: komt los van de stand binnen, rechtstreeks van de telefoon
 let bom = null; // de tikkende bom, zolang hij niet geknald is
@@ -22,7 +23,7 @@ export function startTv(oud) {
   let kamer = oud ?? null, kopie = oud ? lees('quiz-tv-kopie') : null;
   app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div><div id="bij"></div>';
   document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) muziek(); });
-  addEventListener('resize', () => hangOp());
+  addEventListener('resize', () => { hangOp(); pasBom(); });
   const lijn = verbind({
     overig: b => { if (b.t === 'teken') erbij(b); },
     bijwerken: false, // na opnieuw laden is een klik nodig voor het geluid, dus dat kiest de quizmaster zelf
@@ -78,7 +79,7 @@ function klinkt() {
   if (s.bom && s.i === vorig.i) {
     if (s.fase === 'antwoord') { if (vorig.fase === 'bom') { geluid.boem(); knal(); } return; }
     if (vorig.fase !== 'bom') return geluid.lont();
-    if (s.bom.n !== vorig.bom.n) { if (s.bom.wat === 'door') geluid.hup(); else geluid.mis(); }
+    if (s.bom.n !== vorig.bom.n) { if (s.bom.wat === 'sis') geluid.sis(); else if (s.bom.wat === 'door') geluid.hup(); else geluid.mis(); }
     return;
   }
   if (s.fase === vorig.fase && s.beurt === vorig.beurt && s.i === vorig.i) return;
@@ -99,12 +100,13 @@ function kruis() {
   el.innerHTML = '<div class="kruis"><svg viewBox="0 0 100 100"><path d="M20 20 80 80M80 20 20 80"/><path d="M20 20 80 80M80 20 20 80"/></svg></div>';
   const dit = el.firstChild; setTimeout(() => dit.remove(), 1500);
 }
-// De bom knalt: een flits over het hele scherm en even schudden. Bij rustig beeld blijft alles stil.
+// De bom knalt: een flits over het hele scherm en even schudden, en bij de ijzeren bom een vuurbal. Bij rustig beeld blijft alles stil.
 function knal() {
   if (s.rustig) return;
   const el = document.getElementById('effect'), scherm = document.querySelector('.tvscherm');
   el.innerHTML = '<div class="flits"></div>'; scherm.classList.add('schud');
   const dit = el.firstChild; setTimeout(() => { dit.remove(); scherm.classList.remove('schud'); }, 900);
+  if (s.ronde.doel === 'v') { const doek = document.createElement('canvas'); el.prepend(doek); vuurbal(doek, .5, .36, () => doek.remove()); }
 }
 function feestje() {
   const el = document.getElementById('effect');
@@ -250,21 +252,26 @@ function radTekst() {
   if (d) return `<p class="waarom">${s.rad.staat === 'dubbel' ? naam : s.rad.dubbel ? `${naam}, voor dubbele punten` : naam}</p><h1 class="radnaam" style="font-size:${maat(d.naam, 22, 4.6)}">${d.naam}</h1><p class="raduitleg">${s.rad.staat === 'kies' ? `${naam} kiest zelf wat het wordt. Overleg en tik op de telefoon.` : d.uitleg}</p>`;
   return `<p class="waarom">${s.rad.staat === 'draait' ? 'Daar gaat ie!' : s.rad.nr === 1 ? 'Wie opent het rad?' : 'Nu aan het rad'}</p><p class="wie" style="font-size:${maat(t.naam, 22, 4.4)};color:${kleur(s.beurt)}">${naam}</p><p class="raduitleg">${s.rad.staat === 'draait' ? 'Wat wordt het?' : 'Tik op DRAAI! op jullie telefoon.'}</p>`;
 }
+const echt = () => s.ronde.doel === 'v'; // volwassenen krijgen de ijzeren bom
 // Links wat er gevraagd wordt en wie de bom heeft, rechts de bom zelf.
 function bomTekst() {
-  const t = team(s.beurt), { puzzel, wat, straks } = s.bom, vraag = puzzel?.vraag ?? s.vraag.antwoord, rebus = s.bom.soort === 'rebus';
-  return `<div class="bomvraag${puzzel ? ' puzzel' : ''}"><small>${!puzzel ? 'Noem:' : rebus ? 'Welk woord is dit?' : 'Reken uit:'}</small><b style="font-size:${puzzel ? maat(rebus ? 'x'.repeat(vraag.length > 7 ? 9 : 7) : vraag, 27, 5.6) : maat(vraag, 32, 4.2)}">${esc(vraag)}</b>${puzzel?.opties ? `<ul>${puzzel.opties.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}</div>
-    <p class="waarom${wat && wat !== 'door' ? ' let' : ''}">${wat === 'fout' ? 'Fout! Nog een keer, snel!' : wat === 'terug' ? 'Telt niet! De bom gaat terug naar' : 'De bom is bij'}</p><p class="wie" style="font-size:${maat(t.naam, 32, 3.8)}">${esc(t.naam)}</p>${straks ? `<p class="straks">Daarna: ${esc(team(straks).naam)}</p>` : ''}`;
+  const t = team(s.beurt), { puzzel, wat, straks } = s.bom, vraag = puzzel?.vraag ?? s.vraag.antwoord, rebus = s.bom.soort === 'rebus', breed = echt() ? 27 : 32;
+  return `<div class="bomvraag${puzzel ? ' puzzel' : ''}"><small>${!puzzel ? 'Noem:' : rebus ? 'Welk woord is dit?' : 'Reken uit:'}</small><b style="font-size:${puzzel ? maat(rebus ? 'x'.repeat(vraag.length > 7 ? 9 : 7) : vraag, breed - 5, 5.6) : maat(vraag, breed, 4.2)}">${esc(vraag)}</b>${puzzel?.opties ? `<ul>${puzzel.opties.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}</div>
+    <p class="waarom${wat && wat !== 'door' ? ' let' : ''}">${wat === 'fout' ? 'Fout! Nog een keer, snel!' : wat === 'terug' ? 'Telt niet! De bom gaat terug naar' : wat === 'sis' ? 'O nee! De bom is bij' : 'De bom is bij'}</p><p class="wie" style="font-size:${maat(t.naam, breed, 3.8)}">${esc(t.naam)}</p>${straks ? `<p class="straks">Daarna: ${esc(team(straks).naam)}</p>` : ''}`;
+}
+function pasBom() {
+  const vak = document.getElementById('bomtekst'); if (!vak) return; vak.style.zoom = '';
+  for (let z = 1; z > .5 && vak.scrollHeight > vak.clientHeight + 1; z -= .04) vak.style.zoom = z;
 }
 function stelBom(el) {
-  if (s.fase !== 'bom') { bom = null; return; }
-  const hok = el.querySelector('.bomhok'), vak = document.getElementById('bomtekst');
-  bom ??= maakBom(hok, { tik: (n, p) => geluid.bomtik(n, p) }); bom.sinds = performance.now() - s.bom.sinds;
+  const hok = el.querySelector('.bomhok'); el.classList.toggle('echt', !!hok && echt());
+  if (s.fase !== 'bom') { if (hok && !hok.dataset.uit) { hok.dataset.uit = 1; maakBom(hok).uit(); } bom = null; return; }
+  const vak = document.getElementById('bomtekst');
+  bom ??= maakBom(hok, { tik: (n, p) => geluid.bomtik(n, p) }); bom.sinds = performance.now() - s.bom.sinds; if (s.bom.wat === 'sis') bom.sis();
   el.style.setProperty('--vlak', kleur(s.beurt)); el.classList.add('kleur');
   if (vak.dataset.n === String(s.bom.n)) return;
-  const eerste = vak.dataset.n === undefined; vak.dataset.n = s.bom.n; vak.innerHTML = bomTekst(); vak.style.zoom = '';
-  const past = () => vak.scrollHeight <= vak.clientHeight + 1; for (let z = 1; z > .5 && !past(); z -= .04) vak.style.zoom = z;
-  if (!eerste) { hok.classList.remove('hup', 'nee'); void hok.offsetWidth; hok.classList.add(s.bom.wat === 'door' ? 'hup' : 'nee'); }
+  const eerste = vak.dataset.n === undefined; vak.dataset.n = s.bom.n; vak.innerHTML = bomTekst(); pasBom();
+  if (!eerste && s.bom.wat !== 'sis') { hok.classList.remove('hup', 'nee'); void hok.offsetWidth; hok.classList.add(s.bom.wat === 'door' ? 'hup' : 'nee'); }
 }
 // Het rad zelf blijft staan, alleen de tekst en de kleur eromheen veranderen.
 function stelRad(el) {
@@ -277,7 +284,7 @@ function stelRad(el) {
 }
 
 const TONEEL = {
-  bom: () => `${regel()}<div class="bomvlak"><div id="bomtekst" class="bomtekst"></div><div class="bomhok">${bomSvg()}</div></div>`,
+  bom: () => `${regel()}<div class="bomvlak"><div id="bomtekst" class="bomtekst"></div><div class="bomhok">${bomHtml(s.ronde.doel)}</div></div>`,
   rad: () => `<div class="stralen"></div>${regel()}<div class="radtekst" id="radtekst"></div>${radHtml(s.rad.vakken)}`,
   lobby: () => {
     const basis = `${location.origin}/?r=${s.code}`;
@@ -313,7 +320,7 @@ const TONEEL = {
   opdracht: () => {
     const v = s.vraag;
     const boven = s.dubbel ? 'Dit telt dubbel!' : 'Nu aan de beurt', x = s.dubbel ? 2 : 1;
-    if (v.doe === 'bom') return `${regel()}<div class="bomvlak"><div class="bomtekst"><p class="waarom">De bom begint bij</p><p class="wie" style="font-size:${maat(team(s.beurt).naam, 32, 5)}">${esc(team(s.beurt).naam)}</p><p class="raduitleg">${v.gekozen ? 'De lont gaat zo aan. Zet je schrap!' : 'De quizmaster kiest waar hij over gaat.'}</p></div><div class="bomhok uit">${bomSvg()}</div></div>`;
+    if (v.doe === 'bom') return `${regel()}<div class="bomvlak"><div class="bomtekst"><p class="waarom">De bom begint bij</p><p class="wie" style="font-size:${maat(team(s.beurt).naam, echt() ? 27 : 32, 5)}">${esc(team(s.beurt).naam)}</p><p class="raduitleg">${v.gekozen ? 'De lont gaat zo aan. Zet je schrap!' : 'De quizmaster kiest waar hij over gaat.'}</p></div><div class="bomhok uit">${bomHtml(s.ronde.doel)}</div></div>`;
     if (v.doe === 'teken') return metKlok(boven, team(s.beurt).naam, v.gekozen ? 'De tekenaar weet wat het wordt. Potlood klaar?' : 'Wijs één tekenaar aan en geef die de telefoon. De rest raadt. Geen letters en geen cijfers!', v.sec);
     if (!v.gekozen) return metKlok(boven, team(s.beurt).naam, `Kies op de telefoon: gewoon is ${punten(x)}, moeilijk is ${punten(3 * x)}.${s.metAftrek ? ' Niet geraden is 1 punt eraf.' : ''}`, v.sec);
     return v.doe === 'hints' ? metKlok(v.niveau ? `Moeilijk, voor ${punten(3 * x)}!` : boven, team(s.beurt).naam, 'Wijs één teamgenoot aan. Die krijgt bij de quizmaster te zien wat het is en beeldt het uit. Praten mag niet!', v.sec)
@@ -330,7 +337,7 @@ const TONEEL = {
     const wint = lijstje(s.winnaars.map(id => esc(team(id)?.naam)));
     if (s.bom) {
       const bij = team(s.bom.bij)?.naam ?? 'een team dat weg is', p = s.bom.puzzel;
-      return `${regel()}<div class="midden knal">${knalSvg()}<p class="wie" style="font-size:${maat(bij, 60, 3.8)}">${esc(bij)}</p><p class="uitslag">${s.gestraft.length ? 'De bom knalde bij jullie. 1 punt eraf!' : s.winnaars.length ? `De bom knalde bij jullie. Een punt voor ${wint}!` : 'De bom knalde. Op naar de volgende!'}</p>${p ? `<p class="noot">${s.bom.soort === 'rebus' ? `De rebus was: ${esc(p.antwoord)}` : `${esc(p.vraag)} = ${p.antwoord}`}</p>` : ''}</div>`;
+      return `${regel()}<div class="midden knal">${knalHtml(s.ronde.doel)}<p class="wie" style="font-size:${maat(bij, 60, 3.8)}">${esc(bij)}</p><p class="uitslag">${s.gestraft.length ? 'De bom knalde bij jullie. 1 punt eraf!' : s.winnaars.length ? `De bom knalde bij jullie. Een punt voor ${wint}!` : 'De bom knalde. Op naar de volgende!'}</p>${p ? `<p class="noot">${s.bom.soort === 'rebus' ? `De rebus was: ${esc(p.antwoord)}` : `${esc(p.vraag)} = ${p.antwoord}`}</p>` : ''}</div>`;
     }
     const uitslag = v.soort === 'allen' ? (!s.winnaars.length ? (v.schat ? 'Niemand heeft iets ingevuld.' : 'Niemand had het goed.') : v.schat ? `Het dichtst erbij: ${wint} met ${s.winnaars.map(id => getal(s.keuzes[id])).filter((x, i, a) => a.indexOf(x) === i).join(' en ')}. 2 punten!`
       : s.winnaars.length === s.teams.length && s.teams.length > 1 ? 'Iedereen had het goed! Allemaal een punt.' : `Goed! Een punt voor ${wint}.`)
