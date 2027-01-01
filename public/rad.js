@@ -3,6 +3,7 @@ const teken = {
   hints: '<circle cx="0" cy="-27" r="11"/><path d="M-34-22-14-8 0-12 14-8 34-22 39-15 15 6V20L24 44H11L0 22-11 44H-24L-15 20V6L-39-15Z"/>',
   teken: '<path d="M-30 42-25 16 14-37A9 9 0 0 1 27-39L36-32A9 9 0 0 1 37-19L-3 33Z"/><path d="M-30 42-25 16-3 33Z" fill="#fff5e1"/><path d="M-30 42-28 30-19 37Z"/>',
   wie: '<path d="M-20-16A21 21 0 1 1 9 4C2 8 1 12 1 20H-13C-13 7-10 0-1-5 6-9 7-13 7-17A8 8 0 0 0-8-16Z"/><circle cx="-6" cy="34" r="9"/>',
+  bom: '<circle cx="-4" cy="12" r="31"/><path d="M8-26 24-10 15-1-1-17Z"/><path d="M18-20C22-38 38-38 40-24" fill="none" stroke="#0b1c29" stroke-width="6" stroke-linecap="round"/><path d="M40-34 43-27 50-24 43-20 40-12 36-20 29-23 36-27Z"/><path d="M-25 4A22 22 0 0 1-10-11" fill="none" stroke="#ff9ad5" stroke-width="6" stroke-linecap="round"/>',
   dubbel: '<text y="20" text-anchor="middle" font-size="62">×2</text>',
   kies: '<path d="M0-42 12-14 42-12 19 8 27 38 0 21-27 38-19 8-42-12-12-14Z"/>',
 };
@@ -10,6 +11,7 @@ export const VAK = {
   hints: { naam: 'Hints', kort: ['Hints'], kleur: '#ff7a66', uitleg: 'Eén teamgenoot beeldt uit, de rest raadt.' },
   teken: { naam: 'Teken het!', kort: ['Teken', 'het!'], kleur: '#5cc3ff', uitleg: 'Eén teamgenoot tekent, de rest raadt.' },
   wie: { naam: 'Wie ben ik?', kort: ['Wie', 'ben ik?'], kleur: '#c3a6ff', uitleg: 'Voor alle teams! Weet je het? Druk zo snel je kunt.' },
+  bom: { naam: 'De bom!', kort: ['De bom!'], kleur: '#ff9ad5', uitleg: 'Voor alle teams! Geef hem door voordat hij knalt.' },
   dubbel: { naam: 'Dubbel!', kort: ['Dubbel!'], kleur: '#ffd23f', uitleg: 'De volgende opdracht telt dubbel. Draai nog een keer!' },
   kies: { naam: 'Kies zelf!', kort: ['Kies', 'zelf!'], kleur: '#4fd18b', uitleg: 'Het team kiest zelf wat het wordt.' },
 };
@@ -22,7 +24,7 @@ const R = 430, LAMPEN = 28;
 export function radHtml(vakken, knop = '') {
   const stap = 360 / vakken.length, pennen = vakken.length * 2;
   const vak = (d, i) => `<g class="radvak" data-i="${i}" transform="rotate(${i * stap})"><path d="M0 0L${punt(R, -stap / 2)}A${R} ${R} 0 0 1 ${punt(R, stap / 2)}Z" fill="${VAK[d].kleur}" stroke="#0b1c29" stroke-width="7"/>
-    <g transform="translate(0 -232) scale(1.25)" font-size="0">${teken[d].replace('font-size="62"', 'font-size="58"')}</g>${VAK[d].kort.map((t, n, a) => `<text y="${-352 + (n - (a.length - 1) / 2) * 42 + 6}" text-anchor="middle" font-size="${vakken.length > 6 ? 38 : 44}">${t}</text>`).join('')}</g>`;
+    <g transform="translate(0 -232) scale(1.25)" font-size="0">${teken[d].replace('font-size="62"', 'font-size="58"')}</g>${VAK[d].kort.map((t, n, a) => `<text y="${-352 + (n - (a.length - 1) / 2) * 42 + 6}" text-anchor="middle" font-size="${vakken.length > 8 ? 34 : vakken.length > 6 ? 38 : 44}">${t}</text>`).join('')}</g>`;
   return `<div class="rad"><div class="wiel"><svg class="schijf" viewBox="-500 -500 1000 1000" aria-hidden="true"><defs><radialGradient id="glans" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#0b1c29" stop-opacity=".26"/></radialGradient></defs>
       <g fill="#0b1c29" font-family="Dela Gothic One, Arial Black, sans-serif"><circle r="${R}"/>${vakken.map(vak).join('')}</g><circle r="${R}" fill="url(#glans)"/>
       ${Array.from({ length: pennen }, (_, i) => `<circle r="9" fill="#fff5e1" stroke="#0b1c29" stroke-width="4" transform="rotate(${(i + 1) * 360 / pennen}) translate(0 ${-R + 16})"/>`).join('')}</svg></div>
