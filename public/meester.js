@@ -58,7 +58,7 @@ export function startMeester(code, claim) {
   function lobby() {
     if (!gekozen) zet(doel);
     const n = aan().length, l = vers(), klaar = lijst().filter(r => !l.includes(r)), min = aan().reduce((a, r) => a + r.aantal * (r.doe === 'groep' ? 3 : r.soort === 'allen' ? 1 : 1.4), 0);
-    const rij = r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}><span>${esc(r.naam)}${vaker(r) ? `<em>${dag(s.eerder[r.id])}</em>` : ''}</span><small>${r.doe === 'groep' ? `${r.aantal} opdrachten` : r.doe ? `${r.aantal || 3} beurten` : doel === 's' ? (r.doel === 'k' ? 'kinderen' : 'volwassenen') : `${r.aantal} vragen`}</small></label>`;
+    const rij = r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}><span>${esc(r.naam)}${vaker(r) ? `<em>${dag(s.eerder[r.id])}</em>` : ''}</span><small>${r.vanaf && r.doe ? `vanaf ${r.vanaf} jaar` : r.doe === 'groep' ? `${r.aantal} opdrachten` : r.doe ? `${r.aantal || 3} beurten` : r.vanaf ? `vanaf ${r.vanaf} jaar` : doel === 's' ? 'volwassenen' : `${r.aantal} vragen`}</small></label>`;
     return `${tvMelding()}${pauze()}<section><h2>Voor wie is de quiz?</h2><div class="keuze">${[['k', 'Kinderen'], ['v', 'Volwassenen'], ['s', 'Samen']].map(([d, t]) => `<button data-doel="${d}" aria-pressed="${doel === d}">${t}</button>`).join('')}</div>
       ${doel === 's' ? '<p>Een kinderronde en een volwassenenronde wisselen elkaar af.</p>' : ''}</section>
       <section class="rondekeus"><h2>Rondes${n ? ' <button data-wis>Alles uit</button>' : ''}</h2>${l.length ? '' : '<p>Alles is gespeeld. Geef hieronder een ronde vrij om hem nog eens te doen.</p>'}
@@ -69,7 +69,7 @@ export function startMeester(code, claim) {
       <section><h2>Spelregels</h2><p>Tijd na het drukken</p><div class="keuze twee">${[15, 20].map(t => `<button data-tijd="${t}" aria-pressed="${s.tijd === t}">${t} seconden</button>`).join('')}</div>
         <p>Fout antwoord</p><div class="keuze twee"><button data-aftrek="1" aria-pressed="${s.aftrek}">1 punt eraf</button><button data-aftrek="0" aria-pressed="${!s.aftrek}">Kost niets</button></div>
         <p>Dit geldt voor volwassenen. Kinderen hebben altijd 20 seconden en verliezen geen punten.</p></section>
-      <section><h2>Beeld op de tv</h2>${beeld()}<p>Wordt het beeld blokkerig of hapert het? Kies Rustig: dan beweegt er bijna niets meer op de tv.</p></section>
+      <section><h2>Beeld op de tv</h2>${beeld()}<p>Wordt het beeld blokkerig of hapert het? Kies Rustig: dan beweegt er bijna niets meer. De tv onthoudt dat voor de volgende keer.</p></section>
       <section><h2>Quizmuziekje</h2>${standen()}<p>Tik op een stand en je hoort hem meteen op de tv. Het muziekje klinkt bij vragen zonder liedje en tijdens de zandloper.</p></section>${ploegen()}
       <div class="balk"><div><button class="knop hoofd" data-doe="start"${s.teams.length && n ? '' : ' disabled'}>${!s.teams.length ? 'Wacht op teams' : n ? `Start: ${n} ${n === 1 ? 'ronde' : 'rondes'}, ± ${Math.max(5, Math.round(min / 5) * 5)} min` : 'Kies een ronde'}</button></div></div>`;
   }
@@ -95,7 +95,7 @@ export function startMeester(code, claim) {
     return [kop + kaart, balk];
   }
 
-  const opties = v => (v.opties ? `<p>${v.opties.map((o, i) => `${v.opties.length > 2 ? `${'ABCD'[i]}: ` : ''}${esc(o)}`).join('<br>')}</p>` : '');
+  const opties = v => (v.opties ? `<p>${v.opties.map((o, i) => `${v.plaatjes ? `${v.plaatjes[i]} ` : v.opties.length > 2 ? `${'ABCD'[i]}: ` : ''}${esc(o)}`).join('<br>')}</p>` : '');
 
   function spel() {
     const v = s.vraag, t = s.beurt && s.teams.find(x => x.id === s.beurt), inBeurt = s.fase === 'beurt' || s.fase === 'tijdom';

@@ -55,6 +55,8 @@ html.tv body { overflow: hidden; }
 .wie { font-family: var(--kop); line-height: 1.08; }
 .waarom { font-size: 1.7rem; font-weight: 800; }
 .beurtvlak .vraagklein { margin-top: 1.1rem; padding-top: 1rem; border-top: .25rem solid var(--inkt); font-size: 2.1rem; font-weight: 800; line-height: 1.25; }
+.plaat { font-style: normal; font-weight: 400; line-height: 1.1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.opties .plaat { font-size: 3.6rem; }
 .beurtvlak .emoji { font-size: 4.5rem; }
 .beurtvlak .opties { margin-top: 1rem; gap: .6rem; }
 .beurtvlak .opties li { font-size: 1.3rem; padding: .5rem .9rem; }
@@ -162,6 +164,9 @@ html.tv body { overflow: hidden; }
 .kiesknoppen { width: min(88vw, 26rem); display: grid; gap: .7rem; }
 .kiesknoppen button { min-height: 4rem; display: flex; align-items: center; gap: .9rem; text-align: left; padding: .6rem 1rem; border-radius: .9rem; background: var(--paneel); border: 3px solid var(--lijn); font-weight: 800; font-size: 1.25rem; }
 .kiesknoppen button > b { font-family: var(--kop); font-weight: 400; color: var(--vonk); }
+.kiesknoppen.plaatjes { grid-template-columns: 1fr 1fr; }
+.kiesknoppen.plaatjes button { flex-direction: column; justify-content: center; gap: .3rem; padding: .7rem .4rem; text-align: center; }
+.kiesknoppen .plaat { font-size: 3.8rem; }
 .kiesknoppen button[aria-pressed="true"] { background: var(--vonk); border-color: var(--vonk); color: var(--inkt); }
 .kiesknoppen button[aria-pressed="true"] > b { color: inherit; }
 .team form { width: min(88vw, 22rem); display: grid; gap: .7rem; }

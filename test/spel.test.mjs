@@ -438,3 +438,16 @@ test('elke vraag is compleet', () => {
     if (v.opties && v.goed == null) assert.ok(v.opties.includes(v.antwoord.slice(3)), v.id);
   }
 });
+
+test('kinderrondes: een leeftijd erbij, en twee rondes waarvoor je niet hoeft te lezen', () => {
+  for (const r of RONDES.filter(r => r.doel === 'k')) assert.ok([5, 7, 8].includes(r.vanaf), r.id);
+  assert.ok(rondeLijst().filter(r => r.doel === 'v').every(r => r.vanaf === undefined));
+  const plaat = RONDES.find(r => r.id === 'k-plaatjes').vragen, kijk = RONDES.find(r => r.id === 'k-kijk').vragen;
+  for (const v of plaat) {
+    assert.ok(v.opties.length === 4 && v.plaatjes.length === 4 && new Set(v.plaatjes).size === 4 && v.opties.every(o => /^[A-Z]/.test(o)), v.tekst);
+    assert.equal(v.antwoord, `${v.plaatjes[v.goed]} ${v.opties[v.goed]}`);
+  }
+  assert.ok(new Set(plaat.map(v => v.goed)).size === 4 && kijk.every(v => v.emoji));
+  const k = spelen('k-plaatjes'); assert.equal(k.fase, 'kies');
+  assert.equal(spel.zicht(k, 'team', 0).vraag.plaatjes.length, 4); assert.ok(!('antwoord' in spel.zicht(k, 'team', 0).vraag));
+});

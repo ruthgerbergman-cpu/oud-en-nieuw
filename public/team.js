@@ -56,10 +56,10 @@ export function startTeam(code) {
     }
     else if (s.fase === 'kies') {
       midden = `<p class="kiesvraag">${esc(vr.tekst)}</p>${vr.schat ? `<form id="g"><input id="n" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-label="Jullie getal" placeholder="Jullie getal"><button class="knop">Zet vast</button></form>`
-        : `<div class="kiesknoppen">${vr.opties.map((o, i) => `<button data-w="${i}" aria-pressed="false">${vr.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}<span>${esc(o)}</span></button>`).join('')}</div>`}<span class="tel klein" data-tel></span>`;
+        : `<div class="kiesknoppen${vr.plaatjes ? ' plaatjes' : ''}">${vr.opties.map((o, i) => `<button data-w="${i}" aria-pressed="false">${vr.plaatjes ? `<i class="plaat">${vr.plaatjes[i]}</i>` : vr.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}<span>${esc(o)}</span></button>`).join('')}</div>`}<span class="tel klein" data-tel></span>`;
       onder = 'Overleg en kies.';
     }
-    else if (s.fase === 'dicht') { const w = s.keus?.w; midden = `<h1>${w == null ? 'Te laat' : 'Binnen!'}</h1><p>${w == null ? 'Jullie hebben niets gekozen.' : `Jullie antwoord: ${esc(vr.schat ? getal(w) : vr.opties[w])}`}</p>`; }
+    else if (s.fase === 'dicht') { const w = s.keus?.w; midden = `<h1>${w == null ? 'Te laat' : 'Binnen!'}</h1><p>${w == null ? 'Jullie hebben niets gekozen.' : `Jullie antwoord: ${vr.plaatjes ? `${vr.plaatjes[w]} ` : ''}${esc(vr.schat ? getal(w) : vr.opties[w])}`}</p>`; }
     else if (s.fase === 'beurt' && mijnBeurt) { vol(); midden = '<h1>Jullie beurt!</h1><span class="tel" data-tel></span><p>Overleg en geef antwoord.</p>'; }
     else if (s.fase === 'tijdom' && mijnBeurt) { vol(); midden = '<h1>Tijd!</h1>'; }
     else if (ander) midden = `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>${vr.doe ? 'is aan de beurt. Niets voorzeggen!' : geweest ? 'is nu aan de beurt.' : 'is aan de beurt. Blijf opletten!'}</p>`;

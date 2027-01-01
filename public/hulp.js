@@ -11,7 +11,7 @@ export const sleutel = () => Array.from(crypto.getRandomValues(new Uint8Array(12
 export const loopt = s => s.eind != null && (['beurt', 'doen', 'kies'].includes(s.fase) || (s.fase === 'open' && !!s.vraag.tips));
 export const getal = n => n.toLocaleString('nl-NL');
 // Wat een team bij Iedereen antwoordt heeft gekozen, als leesbare tekst.
-export const keusTekst = (v, w) => (w == null ? 'geen antwoord' : v.schat ? getal(w) : v.opties.length > 2 ? 'ABCD'[w] : v.opties[w]);
+export const keusTekst = (v, w) => (w == null ? 'geen antwoord' : v.schat ? getal(w) : v.plaatjes ? v.plaatjes[w] : v.opties.length > 2 ? 'ABCD'[w] : v.opties[w]);
 
 // Welke rondes zijn op een eerdere avond al gespeeld? De tv en de telefoon van de quizmaster onthouden dat.
 const KAST = 'quiz-eerder';

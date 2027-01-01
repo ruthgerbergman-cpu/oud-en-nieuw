@@ -19,12 +19,12 @@ export function startTv(oud) {
   const lijn = verbind({
     bijwerken: false, // na opnieuw laden is een klik nodig voor het geluid, dus dat kiest de quizmaster zelf
     // De tv bewaart het hele spel. Start de server opnieuw, dan zet de tv de kamer meteen terug.
-    hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel, kopie: kamer && kopie?.code === kamer.code ? kopie : undefined, eerder: eerder() }),
+    hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel, kopie: kamer && kopie?.code === kamer.code ? kopie : undefined, eerder: eerder(), rustig: lees('quiz-rustig') === true }),
     kamer: b => { kamer = { code: b.code, sleutel: b.sleutel }; bewaar('quiz-tv', kamer); history.replaceState(null, '', '?tv'); },
     staat: n => {
       onbekendSinds = 0; vorig = s; s = n;
       kopie = s.kopie; bewaar('quiz-tv-kopie', kopie); onthoudRondes(s, vorig);
-      document.documentElement.classList.toggle('rustig', s.rustig);
+      document.documentElement.classList.toggle('rustig', s.rustig); bewaar('quiz-rustig', s.rustig);
       klinkt(); teken(); muziek(); deuntje(vorig?.code === s.code && s.proef !== vorig.proef); nieuweVersie(); zoekAlvast(lijn);
     },
     nee: b => {
@@ -157,7 +157,7 @@ function qr(url) {
 }
 
 const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.vraag ? `${{ hints: 'Beurt', groep: 'Opdracht' }[s.vraag.doe] ?? 'Vraag'} ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
-const opties = v => v.opties ? `<ul class="opties">${v.opties.map((o, i) => `<li>${v.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}${esc(o)}</li>`).join('')}</ul>` : '';
+const opties = v => v.opties ? `<ul class="opties${v.plaatjes ? ' plaatjes' : ''}">${v.opties.map((o, i) => `<li>${v.plaatjes ? `<i class="plaat">${v.plaatjes[i]}</i>` : v.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}${esc(o)}</li>`).join('')}</ul>` : '';
 const emoji = v => v.emoji ? `<div class="emoji">${v.emoji}</div>` : '';
 // Grootste letter waarbij het langste woord nog op één regel past en de tekst in twee regels.
 const maat = (t, breed, max) => Math.min(max, breed / (.8 * Math.max(...t.split(' ').map(w => w.length), t.length / 1.8))).toFixed(2) + 'rem';
@@ -191,7 +191,7 @@ const TONEEL = {
   // Iedereen antwoordt: eerst kiezen, dan zijn de antwoorden binnen, daarna laat de quizmaster het antwoord zien.
   kies: () => {
     const v = s.vraag;
-    return `${regel()}<div class="beurtvlak kiesvlak"><div><h1 class="vraag${langer(v.tekst, 60)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}<p class="waarom">${v.schat ? 'Typ jullie getal op de telefoon.' : 'Kies op de telefoon.'}</p></div>
+    return `${regel()}<div class="beurtvlak kiesvlak"><div><h1 class="vraag${langer(v.tekst, 60)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}<p class="waarom">${v.schat ? 'Typ jullie getal op de telefoon.' : v.plaatjes ? 'Tik op het plaatje op de telefoon.' : 'Kies op de telefoon.'}</p></div>
       <div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div></div>`;
   },
   dicht: () => `${regel()}<div class="midden krap"><p class="waarom">Stop! De antwoorden zijn binnen.</p><h1 class="vraag${langer(s.vraag.tekst, 45)}">${esc(s.vraag.tekst)}</h1>${opties(s.vraag)}</div>`,
