@@ -10,6 +10,10 @@ export const sleutel = () => Array.from(crypto.getRandomValues(new Uint8Array(12
 // Loopt er nu een klok die op het scherm moet meetellen?
 export const loopt = s => s.eind != null && (['beurt', 'doen', 'kies'].includes(s.fase) || (s.fase === 'open' && !!s.vraag.tips));
 export const getal = n => n.toLocaleString('nl-NL');
+// Hoeveel tellen de knop van dit team nog dicht blijft. Een jonger kind krijgt zo een voorsprong.
+export const opSlot = (s, id) => Math.max(0, Math.ceil(((s.sloten?.[id] ?? 0) - performance.now()) / 1000));
+// Een plaatje of een groot cijfer, met de naam eronder.
+export const plaat = p => `<i class="plaat${/^\d/.test(p) ? ' cijfers' : ''}">${p}</i>`;
 // Wat een team bij Iedereen antwoordt heeft gekozen, als leesbare tekst.
 export const keusTekst = (v, w) => (w == null ? 'geen antwoord' : v.schat ? getal(w) : v.plaatjes ? v.plaatjes[w] : v.opties.length > 2 ? 'ABCD'[w] : v.opties[w]);
 
@@ -71,7 +75,7 @@ export function verbind({ hallo, staat, nee, kamer, dicht, overig, bijwerken = t
       laatst = Date.now();
       toonBalk(false);
       const b = JSON.parse(e.data);
-      if (b.t === 'staat') { if (bijwerken && vernieuwt(b.s.versie)) return; poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
+      if (b.t === 'staat') { if (bijwerken && vernieuwt(b.s.versie)) return; poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; for (const id in b.s.sloten) b.s.sloten[id] += performance.now(); staat(b.s); }
       else if (b.t === 'kamer') kamer?.(b);
       else if (b.t === 'nee') nee?.(b);
       else overig?.(b);

@@ -60,6 +60,7 @@ export const geluid = {
   goed: () => [523, 659, 784, 1047].forEach((f, i) => toon(f, i * .09, i === 3 ? .5 : .14)),
   fout: () => { toon(220, 0, .22, { soort: 'sawtooth', sterk: .14, filter: 900 }); toon(165, .22, .45, { soort: 'sawtooth', sterk: .14, filter: 900 }); },
   erbij: () => toon(500, 0, .15, { naar: 900 }),
+  open: () => [659, 988].forEach((f, i) => toon(f, i * .1, .22, { sterk: .16 })), // de vraag is voorgelezen, de knoppen gaan open
   ronde: () => [392, 523, 659].forEach((f, i) => toon(f, i * .12, .25)),
   feest: () => [523, 523, 523, 698, 880, 784, 1047].forEach((f, i) => toon(f, i * .15, i === 6 ? 1 : .2)),
   // Het rad: een houten tik per pen, een zwieper bij de start, een roffel vlak voor het eind en dan bekken, bellen en applaus.

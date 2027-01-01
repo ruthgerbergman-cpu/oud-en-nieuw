@@ -157,7 +157,7 @@ html.tv body { overflow: hidden; }
 .team main p { font-size: 1.3rem; font-weight: 600; max-width: 24ch; }
 .team .tel { font-family: var(--kop); font-size: 38vmin; line-height: 1; }
 .team footer { text-align: center; font-weight: 600; min-height: 1.5rem; }
-.buzzer { width: min(82vw, 58vh); aspect-ratio: 1; border-radius: 50%; background: var(--k); color: var(--inkt); font-family: var(--kop); font-size: min(17vw, 6rem); box-shadow: 0 1.4rem 0 color-mix(in srgb, var(--k) 55%, #000); touch-action: none; transform: translateY(-.7rem); }
+.buzzer { width: min(82vw, 58vh); aspect-ratio: 1; border-radius: 50%; background: var(--k); color: var(--inkt); font-family: var(--kop); font-size: min(17vw, 12vh, 6rem); box-shadow: 0 1.4rem 0 color-mix(in srgb, var(--k) 55%, #000); touch-action: none; transform: translateY(-.7rem); }
 .buzzer.in, .buzzer:active { transform: translateY(.5rem); box-shadow: 0 .2rem 0 color-mix(in srgb, var(--k) 55%, #000); }
 .team .tel.klein { font-size: 3rem; }
 .team .kiesvraag { font-size: 1.25rem; max-width: 30ch; text-wrap: balance; }
@@ -345,7 +345,7 @@ html.rustig .radtekst > * { animation: none; }
 @keyframes hup { 0% { translate: -18rem 6rem; rotate: -60deg; } 55% { translate: -3rem -7rem; } 100% { translate: 0 0; } }
 .bomhok.nee { animation: nee .45s; }
 @keyframes nee { 20%, 60% { translate: -1.6rem 0; } 40%, 80% { translate: 1.6rem 0; } }
-.midden.knal { justify-items: center; text-align: center; gap: .6rem; }
+.midden.knal { align-items: center; text-align: center; gap: .6rem; }
 .knalplaat { width: 40rem; height: 22rem; animation: klapuit .5s cubic-bezier(.1, 1.7, .3, 1); }
 @keyframes klapuit { from { transform: scale(.1) rotate(-25deg); } }
 .flits { position: fixed; inset: 0; background: #fff; animation: wegflits .8s forwards; }
@@ -395,3 +395,36 @@ html.rustig :is(.bomhok, .knalplaat, .vonk .ster) { animation: none; }
   .toetsen { width: min(44vw, 20rem); grid-area: 1 / 2 / 3 / 3; gap: .4rem; } .toetsen button { min-height: 3.1rem; } .getypt { font-size: 2.2rem; } .bomklein { width: 5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .bomknop, .bomhok, .knalplaat, .vonk .ster, .schud, .team .boem { animation: none; } .flits { display: none; } }
+
+/* Kinderen van verschillende leeftijd: voorlezen, een eigen vraag en de voorsprong */
+.cijfers { font-family: var(--kop); }
+.luister { display: flex; align-items: center; gap: 1rem; font-size: 1.9rem; font-weight: 800; color: var(--vonk); }
+.luister svg { width: 3.4rem; flex: none; animation: praat .7s ease-in-out infinite alternate; }
+.kleur .luister { color: inherit; }
+@keyframes praat { from { transform: scale(.9); } to { transform: scale(1.1); } }
+.mag { font-family: var(--kop); font-weight: 400; font-size: 2.6rem; }
+.opties li.zegt { background: var(--papier); color: var(--inkt); box-shadow: 0 0 0 .4rem var(--vonk); } .kleur .opties li.zegt { box-shadow: 0 0 0 .45rem var(--inkt); } .opties li.zegt b { color: inherit; }
+.eigen { gap: 1.3rem; } .eigenwie { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; font-size: 1.9rem; font-weight: 800; } .eigenwie b { font-family: var(--kop); font-weight: 400; line-height: 1.1; }
+.eigen .emoji { font-size: 5.6rem; } .eigen .vraag { font-size: 3.6rem; max-width: 30ch; } .eigen .vraag.lang { font-size: 2.9rem; max-width: 38ch; }
+.eigen .opties { max-width: 60rem; } .eigen .opties.plaatjes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.eigen .opties.plaatjes li { flex-direction: column; justify-content: center; gap: .3rem; padding: .9rem .4rem; text-align: center; font-size: 1.6rem; line-height: 1.1; } .eigen .opties .plaat { font-size: 6.4rem; }
+.bomtekst .bomvraag ul.groot li { font-size: 2.3rem; padding: .1rem 1.1rem; }
+.buzzer.dicht { background: var(--paneel); color: var(--papier); box-shadow: 0 1.4rem 0 color-mix(in srgb, var(--paneel) 60%, #000); } .team main .buzzer:disabled { opacity: 1; } .buzzer.dicht:active { transform: translateY(-.7rem); }
+.buzzer .oor { width: 46%; margin: auto; display: block; animation: praat .7s ease-in-out infinite alternate; }
+.team .kiesknoppen button { color: var(--papier); } .team .kiesknoppen button[aria-pressed="true"] { color: var(--inkt); }
+.kiesknoppen.ruim button { min-height: clamp(3rem, 8.8dvh, 4rem); } .kiesknoppen.ruim.plaatjes button { min-height: clamp(5rem, 20dvh, 11rem); } .kiesknoppen.ruim .plaat { font-size: clamp(2.6rem, 9.5dvh, 5.6rem); }
+.telplaat { display: block; font-size: 2.1rem; line-height: 1.3; letter-spacing: .08em; }
+.nog { display: flex; align-items: center; justify-content: center; gap: .7rem; color: var(--papier); } .nog .oor { width: 1.9rem; }
+.leeftijd { display: grid; gap: .35rem; border-left: .5rem solid var(--k); padding-left: .7rem; } .leeftijd b { overflow-wrap: anywhere; }
+.leeftijd div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.25fr); gap: .35rem; }
+.kinderen { display: grid; gap: .8rem; padding: .8rem 0; margin-bottom: .8rem; border-bottom: 2px solid var(--lijn); }
+.leeftijd button { min-height: 2.75rem; padding: 0; border-radius: .6rem; background: var(--nacht); border: 2px solid var(--lijn); font-weight: 800; } .leeftijd button[aria-pressed="true"] { background: var(--vonk); border-color: var(--vonk); color: var(--inkt); }
+.bomkeus.groot button { font-size: 3rem; min-height: 6.2rem; } .team .bomvraag.groot { overflow-wrap: anywhere; }
+html.rustig :is(.luister svg) { animation: none; }
+@media (orientation: landscape) and (max-height: 32rem) {
+  /* Gekanteld: de vraag links, de plaatjes rechts op een rij van twee. */
+  .team main:has(> .kiesvraag + .kiesknoppen) { grid-template-columns: minmax(0, 17rem) auto; align-items: center; gap: .5rem 1.6rem; } .team main > .kiesknoppen { width: 50vw; grid-row: 1 / 4; grid-column: 2; gap: .5rem; } .kiesknoppen button { min-height: 2.9rem; padding: .3rem .8rem; } .kiesknoppen .plaat { font-size: 2.6rem; } .kiesknoppen.ruim.plaatjes button { min-height: 0; padding: .3rem; } .kiesknoppen.ruim .plaat { font-size: 14dvh; }
+}
+@media (max-width: 350px) { .keuze:not(.twee, .vier) { grid-template-columns: repeat(3, auto); } .keuze button { font-size: .86rem; } }
+@media (orientation: portrait) and (max-height: 37rem) { .team main:has(> .ruim) { gap: .5rem; } .kiesknoppen.ruim { gap: .45rem; } .team main:has(> .ruim) .knop { min-height: 2.75rem; padding-block: .3rem; } }
+@media (prefers-reduced-motion: reduce) { .luister svg, .buzzer .oor { animation: none; } }

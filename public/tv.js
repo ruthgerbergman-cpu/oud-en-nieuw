@@ -1,4 +1,4 @@
-import { app, esc, KLEUR, bewaar, lees, verbind, blijfWakker, meld, tel, loopt, getal, keusTekst, eerder, onthoudRondes } from './hulp.js';
+import { app, esc, KLEUR, bewaar, lees, verbind, blijfWakker, meld, tel, loopt, getal, keusTekst, eerder, onthoudRondes, opSlot, plaat } from './hulp.js';
 import { NAAM } from './naam.js';
 import { VERSIE } from './versie.js';
 import { geluid, audio, ontgrendel, speelDeun } from './geluid.js';
@@ -10,6 +10,7 @@ import { schets } from './schets.js';
 import { radHtml, maakRad, VAK } from './rad.js';
 import { bomHtml, knalHtml, maakBom } from './bom.js';
 import { vuurbal } from './ijzer.js';
+import * as stem from './stem.js';
 
 let tekening = { i: null, lijnen: [] }, vel = null; // Teken het!: komt los van de stand binnen, rechtstreeks van de telefoon
 let bom = null; // de tikkende bom, zolang hij niet geknald is
@@ -24,6 +25,7 @@ export function startTv(oud) {
   app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div><div id="bij"></div>';
   document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) muziek(); });
   addEventListener('resize', () => { hangOp(); pasBom(); });
+  const meldStem = () => { if (s && heeftStem != null && s.stem !== heeftStem) lijn.zend({ t: 'stem', er: heeftStem }); }; // de quizmaster ziet of deze laptop kan voorlezen
   const lijn = verbind({
     overig: b => { if (b.t === 'teken') erbij(b); },
     bijwerken: false, // na opnieuw laden is een klik nodig voor het geluid, dus dat kiest de quizmaster zelf
@@ -34,7 +36,7 @@ export function startTv(oud) {
       onbekendSinds = 0; vorig = s; s = n;
       kopie = s.kopie; bewaar('quiz-tv-kopie', kopie); onthoudRondes(s, vorig);
       document.documentElement.classList.toggle('rustig', s.rustig); bewaar('quiz-rustig', s.rustig);
-      klinkt(); teken(); muziek(); deuntje(vorig?.code === s.code && s.proef !== vorig.proef); nieuweVersie(); zoekAlvast(lijn);
+      klinkt(); teken(); muziek(); spreek(lijn); meldStem(); deuntje(vorig?.code === s.code && s.proef !== vorig.proef); nieuweVersie(); zoekAlvast(lijn);
     },
     nee: b => {
       if (b.reden === 'vol') return meld('Het is nu te druk. Probeer het zo nog eens.', 9000);
@@ -47,6 +49,7 @@ export function startTv(oud) {
       nieuw();
     },
   });
+  stem.wachtOpStem(er => { heeftStem = er; meldStem(); });
   // Nooit vanzelf een nieuwe kamer openen: dan zou een lopende quiz kwijtraken.
   const nieuw = () => { kamer = kopie = null; onbekendSinds = 0; s = vorig = null; getekend = ''; lijn.opnieuw(); };
   function zoek() {
@@ -65,6 +68,7 @@ function nieuweVersie() {
   el.firstChild.onclick = () => location.reload();
 }
 
+let heeftStem = null; // null: nog aan het zoeken
 const team = id => s.teams.find(t => t.id === id);
 const kleur = id => KLEUR[team(id)?.kleur ?? 0];
 
@@ -86,6 +90,7 @@ function klinkt() {
   const tijdOm = vorig.eind - performance.now() < 600; // de klok liep echt af, niet eerder gestopt
   if (s.fase === 'tijdom' || (tijdOm && (s.fase === 'dicht' || (s.fase === 'antwoord' && vorig.fase === 'open')))) geluid.hoorn();
   else if (naFout()) { if (vorig.fase !== 'tijdom') geluid.fout(); kruis(); } // na de hoorn alleen het kruis
+  else if (vorig.fase === 'lees' && s.i === vorig.i && ['open', 'kies'].includes(s.fase)) geluid.open();
   else if (s.fase === 'beurt') geluid.druk(team(s.beurt)?.kleur);
   else if (s.fase === 'antwoord') { if (s.goedTeam || s.winnaars.length) { geluid.goed(); feestje(); } else geluid.fout(); }
   else if (s.fase === 'oordeel' && tijdOm) geluid.hoorn();
@@ -117,7 +122,7 @@ function feestje() {
 // Elke vraag en elke beurt krijgt een ander deuntje. Stand: 0 uit, 1 zacht, 2 normaal, 3 hard.
 let proefTot = 0;
 function deuntje(proef = false) {
-  const sterk = [0, .9, 3.6, 9][s.deuntje], wacht = naFout() ? 1.2 : .45;
+  const sterk = [0, .9, 3.6, 9][s.deuntje] * (stem.spreekt() ? .15 : 1), wacht = naFout() ? 1.2 : .45;
   // Tikt de quizmaster op een stand, dan laat de tv die meteen vijf seconden horen.
   if (proef) { proefTot = performance.now() + 5000; setTimeout(() => { if (s) deuntje(); }, 5050); }
   if (!sterk || s.middernacht) speelDeun(null);
@@ -126,6 +131,29 @@ function deuntje(proef = false) {
   else if (s.fase === 'beurt' || (s.fase === 'doen' && !s.reeks.length)) speelDeun(`spanning ${s.i} ${s.beurt}`, { soort: 'spanning', nr: s.i + s.geweest.length, wacht, sterk });
   else if (!s.speelt && performance.now() < proefTot) speelDeun('proef', { soort: 'denk', sterk });
   else speelDeun(null);
+}
+
+// Voorlezen in de kinderrondes. In fase lees wacht het spel tot wij melden dat de vraag is voorgelezen. Bij Wie ben ik lezen we
+// elke aanwijzing voor zodra die verschijnt. De quizmaster of het kind kan vragen om het nog een keer te doen.
+let gezegd = '', af = null; // gezegd: waar we mee bezig zijn of klaar mee zijn, af: of dat gelukt is
+const zinnen = v => [v.tekst, ...(v.hulp ? [v.hulp] : []), ...(v.tips ?? []), ...(v.opties ?? []).map((o, i) => (o === 'Niet waar' ? 'of niet waar' : v.plaatjes || v.opties.length < 3 ? o : `${'ABCD'[i]}: ${o}`))];
+// Het antwoord dat de stem nu noemt, licht op.
+const licht = nr => document.querySelectorAll('.opties li').forEach((li, i, l) => li.classList.toggle('zegt', nr != null && i === nr - (zinnen(s.vraag).length - l.length)));
+function spreek(lijn) {
+  const { i, vraag: v, fase } = s, kamer = vorig?.code === s.code, kan = s.voorlees === 'tv' && !s.middernacht, open = fase === 'open' || fase === 'kies';
+  if (kamer && s.stemproef !== vorig.stemproef) { gezegd = 'proef'; return void stem.lees(['Hallo allemaal! Ik lees vandaag de vragen voor.'], { wacht: 50, klaar: ok => { deuntje(); if (!ok) meld('De voorleesstem doet het niet op deze laptop.', 6000); } }); }
+  if (gezegd === 'proef' && !v) return;
+  if (kan && fase === 'lees') {
+    const klaar = ok => { af = ok; licht(null); lijn.zend({ t: 'gelezen', i, mis: !ok }); };
+    if (gezegd === `lees ${i}`) { if (af != null) klaar(af); return; } // het bericht kwam door een wifi-hapering niet aan
+    gezegd = `lees ${i}`; af = null; return void stem.lees(zinnen(v), { bij: licht, klaar, wacht: 700 });
+  }
+  const nog = kan && open && kamer && vorig.i === i && s.nogeens !== vorig.nogeens, tip = kan && fase === 'open' && v.tips && `tip ${i} ${v.getoond}`;
+  if (nog || (tip && gezegd !== tip)) {
+    gezegd = tip || `nog ${s.nogeens}`;
+    return void stem.lees(nog || v.getoond === 1 ? zinnen(v) : [v.tips.at(-1)], { bij: tip ? undefined : licht, klaar: () => { licht(null); deuntje(); }, wacht: tip ? 150 : 50 });
+  }
+  if (!kan || !open || vorig?.fase === 'lees') { if (!open && fase !== 'beurt' && fase !== 'tijdom') gezegd = ''; if (stem.spreekt()) { stem.stil(); licht(null); } }
 }
 
 // Bij een liedjesvraag klinkt het fragment. Onder een doe-opdracht klinken bekende refreinen, achter elkaar door.
@@ -233,11 +261,19 @@ function hangOp() {
 const tekenvel = naast => `${regel()}<div class="tekenvlak"><canvas id="vel" class="vel"></canvas><div class="naast">${naast}</div></div>`;
 
 const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.rad ? `Beurt ${s.rad.nr} van ${s.ronde.aantal}` : s.vraag ? `${s.dubbel ? 'Telt dubbel! ' : ''}${s.ronde.rad ? 'Beurt' : { hints: 'Beurt', teken: 'Beurt', bom: 'Bom', groep: 'Opdracht' }[s.vraag.doe] ?? 'Vraag'} ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
-const opties = v => v.opties ? `<ul class="opties${v.plaatjes ? ' plaatjes' : ''}">${v.opties.map((o, i) => `<li>${v.plaatjes ? `<i class="plaat">${v.plaatjes[i]}</i>` : v.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}${esc(o)}</li>`).join('')}</ul>` : '';
+const opties = v => v.opties ? `<ul class="opties${v.plaatjes ? ' plaatjes' : ''}">${v.opties.map((o, i) => `<li>${v.plaatjes ? plaat(v.plaatjes[i]) : v.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}${esc(o)}</li>`).join('')}</ul>` : '';
 const emoji = v => v.emoji ? `<div class="emoji">${v.emoji}</div>` : '';
 // Grootste letter waarbij het langste woord nog op één regel past en de tekst in twee regels.
 const maat = (t, breed, max) => Math.min(max, breed / (.8 * Math.max(...t.split(' ').map(w => w.length), t.length / 1.8))).toFixed(2) + 'rem';
 const langer = (t, n) => (t.length > n ? ' lang' : '');
+// Onder de vraag: luisteren, en daarna wie er mag drukken. Een jonger kind krijgt eerst een voorsprong.
+const MOND = '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M4 17h11L30 5v38L15 31H4z" fill="currentColor"/><path d="M37 16q6 8 0 16M44 10q11 14 0 28M51 4q16 20 0 40" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>';
+const luister = () => `<p class="luister">${MOND}<span>${s.voorlees === 'zelf' ? 'De quizmaster leest voor. Luister goed!' : 'Luister goed!'}</span></p>`;
+function magDrukken() {
+  const l = s.teams.filter(t => !s.geweest.includes(t.id)), dicht = l.filter(t => opSlot(s, t.id)), vrij = l.filter(t => !dicht.includes(t)).map(t => t.naam);
+  return dicht.length && vrij.length ? `${lijstje(vrij)} ${vrij.length > 1 ? 'mogen' : 'mag'} eerst!` : 'Drukken maar!';
+}
+const mag = () => (!s.geweest.length && (s.voorlees || Object.keys(s.sloten).length) ? `<p class="luister mag" id="mag">${esc(magDrukken())}</p>` : '');
 const hulp = v => v.hulp ? `<small class="hulp">${esc(v.hulp)}</small>` : '';
 const lijstje = n => (n.length > 1 ? `${n.slice(0, -1).join(', ')} en ${n.at(-1)}` : n[0]);
 const aanwijzingen = v => `<ol class="tips">${v.tips.map((t, i) => `<li${i === v.tips.length - 1 ? ' class="nieuw"' : ''}>${esc(t)}</li>`).join('')}</ol>`;
@@ -255,8 +291,8 @@ function radTekst() {
 const echt = () => s.ronde.doel === 'v'; // volwassenen krijgen de ijzeren bom
 // Links wat er gevraagd wordt en wie de bom heeft, rechts de bom zelf.
 function bomTekst() {
-  const t = team(s.beurt), { puzzel, wat, straks } = s.bom, vraag = puzzel?.vraag ?? s.vraag.antwoord, rebus = s.bom.soort === 'rebus', breed = echt() ? 27 : 32;
-  return `<div class="bomvraag${puzzel ? ' puzzel' : ''}"><small>${!puzzel ? 'Noem:' : rebus ? 'Welk woord is dit?' : 'Reken uit:'}</small><b style="font-size:${puzzel ? maat(rebus ? 'x'.repeat(vraag.length > 7 ? 9 : 7) : vraag, breed - 5, 5.6) : maat(vraag, breed, 4.2)}">${esc(vraag)}</b>${puzzel?.opties ? `<ul>${puzzel.opties.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}</div>
+  const t = team(s.beurt), { puzzel, wat, straks } = s.bom, vraag = puzzel?.vraag ?? s.vraag.antwoord, rebus = s.bom.soort === 'rebus', breed = echt() ? 27 : 32, groot = puzzel?.groot, n = groot ? [...new Intl.Segmenter().segment(vraag.replaceAll(' ', ''))].length + .4 * vraag.includes('+') : 0;
+  return `<div class="bomvraag${puzzel ? ' puzzel' : ''}"><small>${!puzzel ? 'Noem:' : puzzel.kop ? puzzel.kop : rebus ? 'Welk woord is dit?' : 'Reken uit:'}</small><b style="font-size:${puzzel ? maat(groot ? 'x'.repeat(Math.round(1.6 * n)) : rebus ? 'x'.repeat(vraag.length > 7 ? 9 : 7) : vraag, breed - 5, 5.6) : maat(vraag, breed, 4.2)}">${esc(vraag)}</b>${puzzel?.opties && !puzzel.zelf ? `<ul${groot ? ' class="groot"' : ''}>${puzzel.opties.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}</div>
     <p class="waarom${wat && wat !== 'door' ? ' let' : ''}">${wat === 'fout' ? 'Fout! Nog een keer, snel!' : wat === 'terug' ? 'Telt niet! De bom gaat terug naar' : wat === 'sis' ? 'O nee! De bom is bij' : 'De bom is bij'}</p><p class="wie" style="font-size:${maat(t.naam, breed, 3.8)}">${esc(t.naam)}</p>${straks ? `<p class="straks">Daarna: ${esc(team(straks).naam)}</p>` : ''}`;
 }
 function pasBom() {
@@ -295,19 +331,22 @@ const TONEEL = {
       <div class="qrs">${s.meester ? '' : `<div class="qr klein">${qr(`${basis}&m=${s.claim}`)}<span>Quizmaster</span></div>`}
       <div class="qr">${qr(basis)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div></div></div>`;
   },
-  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p>${s.ronde.doe || s.ronde.soort === 'allen' || (s.ronde.rad && !s.radDelen.includes('wie')) ? (s.ronde.doe === 'bom' ? `<p class="noot">${s.ronde.doel === 'v' && s.aftrek ? 'Knalt hij bij jullie? 1 punt eraf.' : 'Bij de knal krijgen de andere teams een punt.'}</p>` : s.ronde.doe && s.metAftrek ? '<p class="noot">Niet geraden is 1 punt eraf.</p>' : '') : `<p class="noot">Na het drukken heb je ${s.duur / 1000} seconden.${s.metAftrek ? ' Fout is 1 punt eraf.' : ''}</p>`}</div>`,
+  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p>${s.ronde.doe || ['allen', 'eigen'].includes(s.ronde.soort) || (s.ronde.rad && !s.radDelen.includes('wie')) ? (s.ronde.doe === 'bom' ? `<p class="noot">${s.ronde.doel === 'v' && s.aftrek ? 'Knalt hij bij jullie? 1 punt eraf.' : 'Bij de knal krijgen de andere teams een punt.'}</p>` : s.ronde.soort === 'eigen' ? '<p class="noot">Goed is 1 punt, hoe lang je er ook over doet.</p>' : s.ronde.doe && s.metAftrek ? '<p class="noot">Niet geraden is 1 punt eraf.</p>' : '') : `<p class="noot">Na het drukken heb je ${s.duur / 1000} seconden.${s.metAftrek ? ' Fout is 1 punt eraf.' : ''}</p>`}</div>`,
   aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p>${hulp(s.vraag)}</div>`,
   open: () => {
     const v = s.vraag, namen = s.teams.filter(t => !s.geweest.includes(t.id)).map(t => esc(t.naam)), straf = s.gestraft.includes(s.geweest.at(-1));
     const na = s.geweest.length ? `<p class="uitslag">Helaas, fout.${straf ? ` 1 punt eraf voor ${esc(team(s.geweest.at(-1))?.naam)}.` : ''} Nu mogen drukken: ${namen.join(', ')}</p>` : '';
-    if (v.tips) return `${regel()}<div class="beurtvlak wievlak"><div><p class="waarom">${esc(v.tekst)} Nu <b>${punten(v.waarde)}</b> waard.</p>${aanwijzingen(v)}${s.geweest.length ? `<p class="waarom">Fout! ${namen.length > 1 ? 'De anderen mogen nog drukken.' : `${namen[0]} mag nog drukken.`}</p>` : ''}</div><div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div></div>`;
-    return `${regel()}<div class="midden">${emoji(v)}${v.muziek ? `<div class="golf${s.speelt && s.fragment ? ' aan' : ''}">${'<i></i>'.repeat(16)}</div>` : ''}<h1 class="vraag${langer(v.tekst, 70)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}${na}</div>`;
+    if (v.tips) return `${regel()}<div class="beurtvlak wievlak"><div><p class="waarom">${esc(v.tekst)} Nu <b>${punten(v.waarde)}</b> waard.</p>${aanwijzingen(v)}${s.geweest.length ? `<p class="waarom">Fout! ${namen.length > 1 ? 'De anderen mogen nog drukken.' : `${namen[0]} mag nog drukken.`}</p>` : mag()}</div><div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div></div>`;
+    return `${regel()}<div class="midden">${emoji(v)}${v.muziek ? `<div class="golf${s.speelt && s.fragment ? ' aan' : ''}">${'<i></i>'.repeat(16)}</div>` : ''}<h1 class="vraag${langer(v.tekst, 70)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}${na || mag()}</div>`;
   },
+  // Eerst wordt de vraag voorgelezen, met alle knoppen nog dicht.
+  lees: () => (s.vraag.soort ? TONEEL.kies() : `${regel()}<div class="midden">${emoji(s.vraag)}<h1 class="vraag${langer(s.vraag.tekst, 70)}">${esc(s.vraag.tekst)}</h1>${hulp(s.vraag)}${opties(s.vraag)}${luister()}</div>`),
   // Iedereen antwoordt: eerst kiezen, dan zijn de antwoorden binnen, daarna laat de quizmaster het antwoord zien.
   kies: () => {
-    const v = s.vraag;
-    return `${regel()}<div class="beurtvlak kiesvlak"><div><h1 class="vraag${langer(v.tekst, 60)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}<p class="waarom">${v.schat ? 'Typ jullie getal op de telefoon.' : v.plaatjes ? 'Tik op het plaatje op de telefoon.' : 'Kies op de telefoon.'}</p></div>
-      <div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div></div>`;
+    const v = s.vraag, lees = s.fase === 'lees';
+    if (v.soort === 'eigen') return `${regel()}<div class="midden eigen"><div class="eigenwie"><span>Een vraag voor</span><b style="font-size:${maat(team(s.beurt).naam, 50, 3.4)}">${esc(team(s.beurt).naam)}</b></div>${emoji(v)}<h1 class="vraag${langer(v.tekst, 45)}">${esc(v.tekst)}</h1>${opties(v)}${lees ? luister() : '<p class="luister">Neem rustig de tijd en tik op de telefoon.</p>'}</div>`;
+    return `${regel()}<div class="beurtvlak kiesvlak"><div><h1 class="vraag${langer(v.tekst, 60)}">${esc(v.tekst)}</h1>${hulp(v)}${opties(v)}${lees ? luister() : `<p class="waarom">${v.schat ? 'Typ jullie getal op de telefoon.' : v.plaatjes ? 'Tik op het plaatje op de telefoon.' : 'Kies op de telefoon.'}</p>`}</div>
+      <div class="klok" id="klok">${zandloperSvg}<span class="tel"${lees ? '' : ' data-tel'}>${lees ? s.duur / 1000 : ''}</span></div></div>`;
   },
   dicht: () => `${regel()}<div class="midden krap"><p class="waarom">Stop! De antwoorden zijn binnen.</p><h1 class="vraag${langer(s.vraag.tekst, 45)}">${esc(s.vraag.tekst)}</h1>${opties(s.vraag)}</div>`,
   beurt: () => {
@@ -337,10 +376,11 @@ const TONEEL = {
     const wint = lijstje(s.winnaars.map(id => esc(team(id)?.naam)));
     if (s.bom) {
       const bij = team(s.bom.bij)?.naam ?? 'een team dat weg is', p = s.bom.puzzel;
-      return `${regel()}<div class="midden knal">${knalHtml(s.ronde.doel)}<p class="wie" style="font-size:${maat(bij, 60, 3.8)}">${esc(bij)}</p><p class="uitslag">${s.gestraft.length ? 'De bom knalde bij jullie. 1 punt eraf!' : s.winnaars.length ? `De bom knalde bij jullie. Een punt voor ${wint}!` : 'De bom knalde. Op naar de volgende!'}</p>${p ? `<p class="noot">${s.bom.soort === 'rebus' ? `De rebus was: ${esc(p.antwoord)}` : `${esc(p.vraag)} = ${p.antwoord}`}</p>` : ''}</div>`;
+      return `${regel()}<div class="midden knal">${knalHtml(s.ronde.doel)}<p class="wie" style="font-size:${maat(bij, 60, 3.8)}">${esc(bij)}</p><p class="uitslag">${s.gestraft.length ? 'De bom knalde bij jullie. 1 punt eraf!' : s.winnaars.length ? `De bom knalde bij jullie. Een punt voor ${wint}!` : 'De bom knalde. Op naar de volgende!'}</p>${p ? `<p class="noot">${p.groot && s.bom.soort === 'rebus' ? `${p.kop} ${p.antwoord}` : s.bom.soort === 'rebus' ? `De rebus was: ${esc(p.antwoord)}` : `${esc(p.vraag)} = ${p.antwoord}`}</p>` : ''}</div>`;
     }
     const uitslag = v.soort === 'allen' ? (!s.winnaars.length ? (v.schat ? 'Niemand heeft iets ingevuld.' : 'Niemand had het goed.') : v.schat ? `Het dichtst erbij: ${wint} met ${s.winnaars.map(id => getal(s.keuzes[id])).filter((x, i, a) => a.indexOf(x) === i).join(' en ')}. 2 punten!`
       : s.winnaars.length === s.teams.length && s.teams.length > 1 ? 'Iedereen had het goed! Allemaal een punt.' : `Goed! Een punt voor ${wint}.`)
+      : v.soort === 'eigen' && !t ? (Object.keys(s.keuzes).length ? `Bijna! ${lijstje(Object.entries(s.keuzes).map(([id, w]) => `${esc(team(+id)?.naam)} koos ${esc(keusTekst(v, w))}`))}.` : 'Geen antwoord deze keer.')
       : v.doe === 'groep' ? (s.winnaars.length ? `${s.winst} punten voor ${wint}!` : 'Geen punten deze keer.')
       : !t ? (s.gestraft.length && v.doe ? `Niet geraden. 1 punt eraf voor ${esc(team(s.gestraft[0])?.naam)}.` : v.doe ? 'Niet geraden. Geen punt deze keer.' : 'Geen punt deze keer.')
         : v.doe ? `Geraden! ${s.winst === 1 ? 'Een punt' : punten(s.winst)} voor ${wie}.` : v.tips ? `Goed! ${punten(s.winst)} voor ${wie}.` : v.max < 2 ? `Goed! Een punt voor ${wie}.` : s.winst === 2 ? `Allebei goed! 2 punten voor ${wie}.` : `Eén van de twee goed. 1 punt voor ${wie}.`;
@@ -371,7 +411,7 @@ function teken() {
   if (s.fase === 'opdracht') tekening = { i: null, lijnen: [] }; // elke beurt begint op een leeg vel, ook na een pauze
   const vlak = s.fase === 'rad' || (s.bom && s.fase === 'antwoord') ? '' : s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.dubbel, s.fase !== 'bom' && s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.vraag?.sec, s.rustig, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.dubbel, s.fase !== 'bom' && s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.vraag?.sec, s.fase === 'lees' && s.voorlees, s.rustig, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;
@@ -388,8 +428,8 @@ function teken() {
   document.getElementById('stand').className = `stand${smal ? ' smal' : ''}${s.teams.some(t => t.punten > 99) ? ' honderd' : ''}`;
   document.getElementById('stand').innerHTML = s.teams.length ? s.teams.map(t => {
     const allen = s.vraag?.soort === 'allen', uit = (s.geweest.includes(t.id) && s.fase !== 'antwoord') || (allen && s.fase === 'antwoord' && !s.winnaars.includes(t.id)), was = vorig?.teams.find(x => x.id === t.id);
-    const status = !t.er ? 'telefoon weg' : s.beurt === t.id ? (s.fase === 'bom' ? 'heeft de bom' : 'aan de beurt') : s.bom?.bij === t.id ? (smal ? 'BOEM!' : `BOEM!${s.gestraft.length ? ' 1 punt eraf' : ''}`) : s.gestraft.includes(t.id) ? (smal ? 'fout, −1' : 'fout, 1 punt eraf')
-      : allen && s.fase === 'antwoord' ? (smal && s.keuzes[t.id] == null ? 'niets' : esc(keusTekst(s.vraag, s.keuzes[t.id]))) : s.klaar.includes(t.id) ? (smal ? 'gekozen' : 'heeft gekozen') : uit ? 'is geweest' : '';
+    const status = !t.er ? 'telefoon weg' : s.fase === 'lobby' ? (t.leeftijd ? `${t.leeftijd}${t.leeftijd === 10 ? ' jaar of ouder' : ' jaar'}` : '') : opSlot(s, t.id) ? `<span data-slot="${t.id}"></span>` : s.beurt === t.id ? (s.fase === 'bom' ? 'heeft de bom' : s.klaar.includes(t.id) ? 'heeft gekozen' : 'aan de beurt') : s.bom?.bij === t.id ? (smal ? 'BOEM!' : `BOEM!${s.gestraft.length ? ' 1 punt eraf' : ''}`) : s.gestraft.includes(t.id) ? (smal ? 'fout, −1' : 'fout, 1 punt eraf')
+      : allen && s.fase === 'antwoord' ? (smal && s.keuzes[t.id] == null ? 'niets' : esc(keusTekst(s.vraag, s.keuzes[t.id]))) : s.fase !== 'antwoord' && s.klaar.includes(t.id) ? (smal ? 'gekozen' : 'heeft gekozen') : uit ? 'is geweest' : '';
     return `<div class="vak${uit ? ' uit' : ''}${was && t.punten > was.punten ? ' plus' : was && t.punten < was.punten ? ' min' : ''}" style="--k:${KLEUR[t.kleur]}"><div><div class="naam" style="font-size:${naamMaat(t)}rem">${esc(t.naam)}</div>${status ? `<div class="status${allen && s.fase === 'antwoord' ? ' keus' : ''}">${status}</div>` : ''}</div><div class="punten">${t.punten}</div></div>`;
   }).join('') : '<p class="leeg">Nog geen teams. Wie durft?</p>';
   over();
@@ -426,8 +466,11 @@ function klok() {
     const el = document.getElementById('klok');
     zandloper(el, (s.rustig ? sec * 1000 : s.eind - performance.now()) / s.duur); // rustig beeld: één keer per seconde
     el?.classList.toggle('haast', sec <= 5);
-  } else if (s.fase === 'opdracht') zandloper(document.getElementById('klok'), 1);
+  } else if (s.fase === 'opdracht' || s.fase === 'lees') zandloper(document.getElementById('klok'), 1);
   else if (s.fase === 'tijdom') { tel(0); zandloper(document.getElementById('klok'), 0); }
+  // De voorsprong van het jongste kind loopt af: de andere knop telt op het scherm af.
+  for (const el of document.querySelectorAll('[data-slot]')) { const n = opSlot(s, +el.dataset.slot), t = n ? `knop open over ${n}` : ''; if (el.textContent !== t) el.textContent = t; }
+  if (s.fase === 'open') { const el = document.getElementById('mag'), t = el && magDrukken(); if (el && el.textContent !== t) el.textContent = t; }
   if (s.fase === 'aftel' && s.eind != null) {
     const el = document.getElementById('aftel'), sec = Math.max(1, Math.ceil((s.eind - performance.now()) / 1000));
     if (el && sec <= 3 && el.textContent !== String(sec)) {

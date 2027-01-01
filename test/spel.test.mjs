@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import * as spel from '../lib/spel.mjs';
 import { RONDES, rondeLijst, rondNieuwjaar, vraagVan } from '../lib/vragen.mjs';
 import { kies } from '../public/kies.js';
-import { maakPuzzel, REBUSSEN, SOORTEN } from '../lib/puzzels.mjs';
+import { maakPuzzel, OP_LEEFTIJD, REBUSSEN, SOORTEN } from '../lib/puzzels.mjs';
+import { EIGEN, trapVan } from '../lib/eigen.mjs';
 import FRAGMENTEN from '../lib/fragmenten.mjs';
 import BEGIN from '../lib/begin.mjs';
 
@@ -98,8 +99,8 @@ test('een hele quiz loopt door tot het einde', () => {
   // en drie groepsopdrachten van 5 punten.
   // Het rad telt apart: gewoon 1 punt, Wie ben ik 5, en alles met Dubbel twee keer.
   const rad = k.stapel.filter(x => x.rad).reduce((a, x) => a + (x.worpen.includes('bom') ? (x.rad === 'v-rad' ? -1 : 0) : (x.worpen.includes('wie') ? 5 : 1) * (x.dubbel ? 2 : 1)), 0);
-  const gewoon = RONDES.filter(r => !r.doe && !r.bron).flatMap(r => r.vragen).reduce((a, x) => a + (x.tips ? 5 : x.schat != null ? 2 : x.max ?? 1), 0);
-  assert.equal(k.teams[0].punten, gewoon + 4 + 4 + 3 + 3 + 15 + rad - 4); // vier bommen kosten bij volwassenen elk een punt
+  const gewoon = RONDES.filter(r => !r.doe && !r.bron && r.soort !== 'eigen').flatMap(r => r.vragen).reduce((a, x) => a + (x.tips ? 5 : x.schat != null ? 2 : x.max ?? 1), 0);
+  assert.equal(k.teams[0].punten, gewoon + 4 + 4 + 3 + 3 + 15 + 6 + rad - 4); // zes eigen vragen, en vier bommen kosten bij volwassenen elk een punt
 });
 
 test('volwassenenmuziek: titel of artiest is 1 punt, allebei 2. Andere vragen blijven 1 punt', () => {
@@ -464,7 +465,7 @@ test('elke vraag is compleet', () => {
 });
 
 test('kinderrondes: een leeftijd erbij, en twee rondes waarvoor je niet hoeft te lezen', () => {
-  for (const r of RONDES.filter(r => r.doel === 'k' && !r.bron)) assert.ok([5, 7, 8].includes(r.vanaf), r.id);
+  for (const r of RONDES.filter(r => r.doel === 'k' && !r.bron)) assert.ok([4, 5, 7, 8].includes(r.vanaf), r.id);
   assert.ok(rondeLijst().filter(r => r.doel === 'v').every(r => r.vanaf === undefined));
   const plaat = RONDES.find(r => r.id === 'k-plaatjes').vragen, kijk = RONDES.find(r => r.id === 'k-kijk').vragen;
   for (const v of plaat) {
@@ -726,4 +727,117 @@ test('rebussen: letters kloppen, geen dubbele, en niet twee keer dezelfde tot al
 
 test('elk effect in de opmaak heeft een eigen naam, anders neemt het ene het andere over', () => {
   const namen = [...readFileSync(new URL('../public/stijl.css', import.meta.url), 'utf8').matchAll(/@keyframes ([\w-]+)/g)].map(m => m[1]); assert.equal(new Set(namen).size, namen.length, namen.filter((n, i) => namen.indexOf(n) !== i).join());
+});
+
+// Twee kinderen van 8 en 5: team 1 is het oudste.
+function samen(ronde, leeftijden = [8, 5], stem = true) {
+  const k = spel.nieuweKamer('BCDF', 'c', 't'); k.stem = stem;
+  leeftijden.forEach((l, i) => { spel.teamErbij(k, `Team ${i + 1}`, `s${i + 1}`); spel.zetLeeftijd(k, i + 1, l); });
+  assert.ok(spel.start(k, [ronde])); spel.volgende(k, 1000);
+  return k;
+}
+
+test('leeftijd per team: alleen geldige leeftijden, en weghalen kan ook', () => {
+  const k = spel.nieuweKamer('BCDF', 'c', 't'); spel.teamErbij(k, 'A', 'a');
+  for (const l of [3, 11, '5', 5.5, undefined]) spel.zetLeeftijd(k, 1, l); assert.equal(k.teams[0].leeftijd ?? null, null);
+  spel.zetLeeftijd(k, 1, 5); assert.equal(spel.zicht(k, 'tv', 0).teams[0].leeftijd, 5); spel.zetLeeftijd(k, 1, null); assert.equal(k.teams[0].leeftijd, null); spel.zetLeeftijd(k, 9, 5);
+});
+
+test('zonder leeftijd verandert er niets: niet voorlezen, geen voorsprong en gewone puzzels', () => {
+  const k = samen('k-dieren', [null, null]); assert.equal(k.fase, 'open'); assert.deepEqual(k.sloten, {}); assert.ok(spel.druk(k, 1, 1000)); assert.equal(spel.zicht(k, 'tv', 0).voorlees, null);
+  const b = samen('k-bom', [null, null]); assert.deepEqual(spel.puzzels(b), SOORTEN.k);
+});
+
+test('voorlezen: de knoppen gaan pas open als de tv klaar is', () => {
+  const k = samen('k-dieren'); assert.equal(k.fase, 'lees'); assert.equal(spel.zicht(k, 'tv', 1000).voorlees, 'tv'); assert.ok(k.eind > 1000 + 6000);
+  assert.equal(spel.druk(k, 2, 1500), false); assert.equal(spel.gelezen(k, 99, false, 2000), false); assert.ok(spel.gelezen(k, k.i, false, 4000)); assert.equal(k.fase, 'open'); assert.ok(spel.druk(k, 2, 4001));
+  assert.equal(spel.gelezen(k, k.i, false, 5000), false); assert.equal(k.fase, 'beurt'); // te laat telt niet
+  const stil = samen('k-dieren'); assert.equal(spel.tijdVoorbij(stil, stil.eind - 1), false); assert.ok(spel.tijdVoorbij(stil, stil.eind)); assert.equal(stil.fase, 'open'); // de tv meldde niets
+  const snel = samen('k-dieren'); spel.volgende(snel, 2000); assert.equal(snel.fase, 'open'); // de quizmaster wil niet wachten
+});
+
+test('voorlezen: kan de tv het niet, dan leest de quizmaster, en die opent zelf de knoppen', () => {
+  for (const k of [samen('k-dieren', [8, 5], false), (() => { const x = samen('k-dieren'); assert.ok(spel.gelezen(x, x.i, true, 2000)); return x; })()]) {
+    assert.equal(k.fase, 'lees'); assert.equal(k.eind, null); assert.equal(spel.zicht(k, 'meester', 0).voorlees, 'zelf'); spel.volgende(k, 9000); assert.equal(k.fase, 'open');
+  }
+  const oud = samen('k-dieren', [8, 5], null); assert.equal(oud.fase, 'open'); assert.ok(oud.sloten[1]); // een tv die niets over een stem meldt, kent het voorlezen niet
+  const k = spel.nieuweKamer('BCDF', 'c', 't'); Object.assign(k, { stem: true, voorlezen: 'uit' }); spel.teamErbij(k, 'A', 'a'); spel.zetLeeftijd(k, 1, 5); spel.start(k, ['k-dieren']); spel.volgende(k, 0); assert.equal(k.fase, 'open');
+});
+
+test('voorlezen: bij Iedereen antwoordt begint de klok pas daarna, en volwassenen en liedjes blijven zoals ze waren', () => {
+  const k = samen('k-plaatjes'); assert.equal(k.fase, 'lees'); assert.equal(spel.kies(k, 2, 1, true, 1500), false); spel.gelezen(k, k.i, false, 8000); assert.equal(k.fase, 'kies'); assert.equal(k.eind, 28000); assert.ok(spel.kies(k, 2, 1, true, 8500));
+  assert.equal(samen('v-sport').fase, 'open'); assert.deepEqual(samen('v-sport').sloten, {});
+  const m = samen('k-muziek'); assert.equal(m.fase, 'aftel'); assert.equal(spel.zicht(m, 'tv', 0).voorlees, null); spel.tijdVoorbij(m, m.eind); assert.equal(m.fase, 'open'); assert.ok(m.sloten[1] > 0);
+  const w = samen('k-wie'); assert.equal(w.fase, 'open'); assert.equal(w.tips, 1); assert.equal(spel.zicht(w, 'tv', 0).voorlees, 'tv'); // daar leest de tv elke aanwijzing voor
+});
+
+test('voorsprong: de knop van het oudste kind gaat later open', () => {
+  const k = samen('k-dieren'); spel.gelezen(k, k.i, false, 10_000); assert.deepEqual(k.sloten, { 1: 13_000 }); assert.deepEqual(spel.zicht(k, 'team', 11_000).sloten, { 1: 2000 }); assert.deepEqual(spel.zicht(k, 'team', 13_000).sloten, {});
+  assert.equal(spel.druk(k, 1, 12_999), false); assert.ok(spel.druk(structuredClone(k), 1, 13_000)); assert.ok(spel.druk(k, 2, 10_001));
+  const drie = samen('k-dieren', [8, 5, 10, null].slice(0, 4)); drie.voorsprong = 2; spel.gelezen(drie, drie.i, false, 0); assert.deepEqual(drie.sloten, { 1: 6000, 3: 10_000 }); // zonder leeftijd geen slot
+  spel.druk(drie, 2, 500); spel.fout(drie, 2000); assert.equal(drie.fase, 'open'); assert.deepEqual(drie.sloten, { 1: 6000, 3: 10_000 }); // loopt gewoon af
+  const uit = samen('k-dieren'); uit.voorsprong = 0; spel.gelezen(uit, uit.i, false, 0); assert.deepEqual(uit.sloten, {});
+  assert.deepEqual((() => { const x = samen('k-dieren', [6, 6]); spel.gelezen(x, x.i, false, 0); return x.sloten; })(), {});
+  spel.goed(k); spel.volgende(k, 20_000); assert.deepEqual(k.sloten, {}); spel.gelezen(k, k.i, false, 30_000); assert.deepEqual(k.sloten, { 1: 33_000 }); // bij elke vraag opnieuw
+});
+
+test('ieder een eigen vraag: om de beurt, op het eigen niveau, zonder klok', () => {
+  const k = samen('k-eigen'), gezien = []; let n = 0;
+  while (k.fase !== 'einde') {
+    const v = spel.huidigeVraag(k), wie = n % 2 ? 2 : 1, ander = 3 - wie; assert.equal(k.beurt, wie); assert.equal(v.trap, wie === 1 ? 3 : 1); assert.equal(k.fase, 'lees'); gezien.push(v.id);
+    assert.equal(spel.kies(k, wie, v.goed, true, 0), false); spel.gelezen(k, k.i, false, 5000); assert.equal(k.fase, 'kies'); assert.equal(k.eind, null); assert.equal(spel.tijdVoorbij(k, 9e9), false);
+    assert.equal(spel.kies(k, ander, v.goed, true, 6000), false); // niet jouw beurt
+    const fout = (v.goed + 1) % 4; assert.ok(spel.kies(k, wie, fout, true, 60_000)); assert.equal(k.eind, 63_000); if (n !== 2) assert.ok(spel.kies(k, wie, v.goed, true, 61_000));
+    assert.equal(k.eind, n === 2 ? 63_000 : 64_000); spel.tijdVoorbij(k, k.eind); assert.equal(k.fase, 'antwoord'); assert.equal(k.goedTeam, n === 2 ? null : wie); assert.equal(k.beurt, null); spel.volgende(k, 70_000); n++;
+  }
+  assert.equal(n, 12); assert.equal(new Set(gezien).size, 12); assert.deepEqual(k.teams.map(t => t.punten), [5, 6]); assert.ok(!k.gespeeld.includes('k-eigen'));
+  spel.naarLobby(k); assert.ok(spel.start(k, ['k-eigen'])); spel.volgende(k, 0); assert.ok(!gezien.includes(spel.huidigeVraag(k).id)); // nog een keer: andere vragen
+  spel.zetLeeftijd(k, 2, 7); spel.volgende(k, 0); spel.volgende(k, 0); spel.volgende(k, 0); assert.equal(k.beurt, 2); assert.equal(spel.huidigeVraag(k).trap, 2); // een andere leeftijd telt meteen mee
+});
+
+test('ieder een eigen vraag: overslaan, pauze, een team dat vertrekt en alles een keer geweest', () => {
+  const k = samen('k-eigen'); spel.volgende(k, 0); assert.equal(k.fase, 'kies'); spel.volgende(k, 0); assert.equal(k.fase, 'antwoord'); assert.equal(k.goedTeam, null);
+  spel.volgende(k, 0); const was = spel.huidigeVraag(k).id; spel.naarLobby(k, 0); spel.verder(k, 100); assert.equal(k.fase, 'lees'); assert.equal(k.beurt, 2); assert.equal(spel.huidigeVraag(k).id, was);
+  spel.gelezen(k, k.i, false, 200); spel.naarLobby(k, 300); spel.verder(k, 400); assert.equal(k.fase, 'kies'); assert.equal(k.eind, null); assert.ok(spel.kies(k, 2, 0, true, 500));
+  spel.teamWeg(k, 2, 600); assert.equal(k.beurt, 1); assert.equal(k.fase, 'lees'); let n = 0; while (k.fase !== 'einde' && n++ < 99) spel.volgende(k, 0); assert.equal(k.fase, 'einde');
+  const weg = samen('k-eigen'); spel.naarLobby(weg, 0); spel.teamWeg(weg, 1, 0); spel.verder(weg, 0); assert.equal(weg.beurt, 2); assert.equal(weg.fase, 'lees');
+  const lang = samen('k-eigen'); lang.gedaan = EIGEN.map((_, i) => `k-eigen-${i}`); spel.volgende(lang, 0); spel.volgende(lang, 0); spel.volgende(lang, 0); assert.equal(spel.huidigeVraag(lang).trap, 1);
+});
+
+test('nog een keer voorlezen: de quizmaster altijd, een kind alleen bij de eigen vraag', () => {
+  const k = samen('k-eigen'); assert.equal(spel.leesNogEens(k), false); spel.gelezen(k, k.i, false, 0); assert.equal(spel.leesNogEens(k, 2), false); assert.ok(spel.leesNogEens(k, 1)); assert.ok(spel.leesNogEens(k)); assert.equal(k.nogeens, 2);
+  const d = samen('k-dieren'); spel.gelezen(d, d.i, false, 0); assert.equal(spel.leesNogEens(d, 2), false); assert.ok(spel.leesNogEens(d)); assert.equal(spel.leesNogEens(samen('v-sport')), false);
+});
+
+test('eigen vragen: drie niveaus, kloppend, en voor de kleinsten zonder leeswerk', () => {
+  assert.deepEqual([null, 4, 5, 6, 7, 8, 9, 10].map(trapVan), [3, 1, 1, 2, 2, 3, 3, 3]); assert.equal(new Set(EIGEN.map(v => v.tekst + v.trap + (v.emoji ?? ''))).size, EIGEN.length);
+  for (const trap of [1, 2, 3]) { const l = EIGEN.filter(v => v.trap === trap); assert.ok(l.length >= 36); assert.equal(new Set(l.map(v => v.goed)).size, 4); assert.ok([0, 1, 2, 3].every(g => l.filter(v => v.goed === g).length <= 16), `trap ${trap}`); }
+  for (const v of EIGEN) {
+    assert.equal(v.opties.length, 4, v.tekst); assert.equal(new Set(v.opties).size, 4, v.tekst); assert.match(v.tekst, /\?$/); assert.ok(v.opties.every(Boolean)); assert.ok(v.antwoord && !/undefined/.test(JSON.stringify(v)), v.tekst);
+    if (v.trap < 3) { assert.equal(new Set(v.plaatjes).size, 4, v.tekst); assert.ok(v.plaatjes.every(p => p && !p.includes(' '))); } else assert.ok(!v.plaatjes);
+    const som = /(\d+) ([×+−]|plus|min) (\d+)\?/.exec(v.tekst); if (som) { const [a, b] = [+som[1], +som[3]], uit = { '×': a * b, '+': a + b, plus: a + b, '−': a - b, min: a - b }[som[2]]; assert.equal(v.trap === 3 ? v.opties[v.goed] : v.plaatjes[v.goed], String(uit), v.tekst); }
+    if (/^Hoeveel .* zie je/.test(v.tekst)) assert.equal(String([...new Intl.Segmenter().segment(v.emoji)].length), v.plaatjes[v.goed], v.tekst);
+    if (v.trap < 3 && /^\d+$/.test(v.plaatjes[0])) assert.deepEqual(v.plaatjes, [...v.plaatjes].sort((a, b) => a - b)); // getallen op volgorde
+  }
+});
+
+test('de bom op leeftijd: ieder team een puzzel die daarbij past', () => {
+  const k = samen('k-bom'); assert.deepEqual(spel.puzzels(k), OP_LEEFTIJD); assert.ok(spel.kiesWoord(k, { soort: 'som' })); spel.volgende(k, 0); let nu = 1000;
+  for (let i = 0; i < 40; i++) {
+    const p = k.bom.puzzel; if (k.beurt === 2) { assert.equal(p.kop, 'Hoeveel zie je er?'); assert.ok(p.groot); } else { assert.match(p.vraag, /^\d+ [×+−] \d+$/); assert.ok(!p.kop); }
+    if (i % 5 === 4) { const b = k.beurt; spel.bomDoor(k, k.bom.n, nu, b, p.opties.find(o => o !== p.antwoord)); assert.equal(k.beurt, b); assert.equal(k.bom.wat, 'fout'); nu += 4000; } else { spel.bomDoor(k, k.bom.n, nu, k.beurt, p.antwoord); assert.equal(k.bom.wat, 'door'); nu += 1000; }
+  }
+  spel.zetLeeftijd(k, 1, null); spel.zetLeeftijd(k, 2, null); const gewoon = samen('k-bom', [null, 5]); spel.kiesWoord(gewoon, { soort: 'rebus' }); spel.volgende(gewoon, 0); assert.match(gewoon.bom.puzzel.antwoord, /[a-z]/); spel.bomDoor(gewoon, 0, 9000); assert.equal(gewoon.bom.puzzel.kop, 'Wat hoort er niet bij?');
+  const drie = samen('k-bom', [8, 5, 7]); spel.kiesWoord(drie, { soort: 'rebus' }); spel.volgende(drie, 0); spel.teamWeg(drie, 1, 0); assert.equal(drie.beurt, 2); assert.equal(drie.bom.puzzel.kop, 'Wat hoort er niet bij?'); // ook als de bom verspringt
+});
+
+test('puzzels op leeftijd kloppen', () => {
+  const kans = reeks(5), tekens = t => [...new Intl.Segmenter().segment(t)].map(x => x.segment);
+  for (const l of [4, 5, 6, 7, 8, 9, 10]) for (const soort of ['som', 'som2', 'rebus']) for (let i = 0; i < 300; i++) {
+    const p = maakPuzzel(soort, 'k', [], kans, l); assert.equal(new Set(p.opties).size, 4, `${l} ${p.vraag}`); assert.ok(p.opties.includes(p.antwoord)); assert.ok(p.opties.every(o => o && o !== 'undefined'));
+    if (l <= 5 && soort !== 'rebus') { assert.equal(String(tekens(p.vraag).filter(x => !/[ +]/.test(x)).length), p.antwoord, p.vraag); assert.ok(+p.antwoord <= 7); }
+    else if (l <= 5) assert.deepEqual(tekens(p.vraag), p.opties);
+    else if (l <= 7 && soort === 'rebus') { const r = tekens(p.vraag); assert.equal(r.pop(), '❓'); r.push(p.antwoord); assert.ok([2, 3].some(n => r.every((x, j) => j < n || x === r[j - n])), p.vraag); }
+    else if (l <= 7) assert.ok(+p.antwoord <= 10);
+  }
 });
