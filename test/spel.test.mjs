@@ -482,7 +482,7 @@ test('Teken het!: de quizmaster kiest uit minstens 25 woorden of typt zelf iets'
   assert.match(woord('meester'), /Piramide/); for (const rol of ['tv', 'team']) assert.doesNotMatch(woord(rol), /Piramide/);
   assert.ok(spel.woorden(k)[3].al); spel.wissel(k); assert.ok(!spel.woorden(k)[3].al && !spel.zicht(k, 'tv', 0).vraag.gekozen);
   assert.ok(spel.kiesWoord(k, { woord: '  Tante   in de sloot ' }));
-  spel.volgende(k, 1000); assert.deepEqual([k.fase, k.eind, spel.huidigeVraag(k).antwoord], ['doen', 61000, 'Tante in de sloot']);
+  spel.volgende(k, 1000); assert.deepEqual([k.fase, k.eind, spel.huidigeVraag(k).antwoord], ['doen', 26000, 'Tante in de sloot']);
   assert.ok(!spel.kiesWoord(k, { woord: 'Te laat' }) && !spel.druk(k, 2, 2000));
   spel.goed(k); assert.deepEqual(k.teams.map(t => t.punten), [1, 0]); assert.match(woord('tv'), /Tante in de sloot/);
   spel.volgende(k); assert.deepEqual([k.fase, k.beurt, spel.huidigeVraag(k).antwoord], ['opdracht', 2, '']);
