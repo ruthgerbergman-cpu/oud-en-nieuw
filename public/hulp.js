@@ -7,6 +7,29 @@ export const lees = k => { try { return JSON.parse(localStorage.getItem(k)); } c
 export const bewaar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
 export const sleutel = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 
+// Loopt er nu een klok die op het scherm moet meetellen?
+export const loopt = s => s.eind != null && (['beurt', 'doen', 'kies'].includes(s.fase) || (s.fase === 'open' && !!s.vraag.tips));
+export const getal = n => n.toLocaleString('nl-NL');
+// Wat een team bij Iedereen antwoordt heeft gekozen, als leesbare tekst.
+export const keusTekst = (v, w) => (w == null ? 'geen antwoord' : v.schat ? getal(w) : v.opties.length > 2 ? 'ABCD'[w] : v.opties[w]);
+
+// Welke rondes zijn op een eerdere avond al gespeeld? De tv en de telefoon van de quizmaster onthouden dat.
+const KAST = 'quiz-eerder';
+export function eerder() {
+  let k = lees(KAST);
+  if (!k) { // de eerste keer halen we het uit de spellen die hier nog bewaard zijn
+    k = {};
+    try { for (const n of Object.keys(localStorage)) if (/^quiz-(tv-)?kopie/.test(n)) for (const id of lees(n)?.gespeeld ?? []) k[id] = ''; } catch { /* privémodus */ }
+  }
+  return k;
+}
+export function onthoudRondes(s, vorig) {
+  const k = eerder(), dag = new Date().toLocaleDateString('en-CA');
+  for (const [id, d] of Object.entries(s.eerder ?? {})) if (!(k[id] > d)) k[id] = d;
+  for (const id of s.gespeeld) if (vorig?.code === s.code && !vorig.gespeeld.includes(id)) k[id] = dag; else k[id] ??= '';
+  bewaar(KAST, k);
+}
+
 let meldTik;
 export function meld(tekst, ms = 3500) {
   const el = document.getElementById('melding');

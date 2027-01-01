@@ -2,7 +2,9 @@ import { app, esc, lees, sleutel, bewaar } from './hulp.js';
 import { startTv } from './tv.js';
 import { startMeester } from './meester.js';
 import { startTeam } from './team.js';
+import { NAAM } from './naam.js';
 
+document.title = NAAM;
 const p = new URLSearchParams(location.search);
 const code = (p.get('r') ?? '').toUpperCase().slice(0, 4);
 
@@ -20,7 +22,7 @@ export function mijnSleutel() {
 function thuis() {
   const oud = lees('quiz-tv');
   app.innerHTML = `<div class="start">
-    <h1>Oud &amp; nieuw quiz</h1>
+    <h1>${esc(NAAM)}</h1>
     <p class="uitleg">Open deze pagina eerst op het scherm dat iedereen ziet: de tv, of een laptop die je naar de tv streamt.</p>
     <div class="blok">
       <button class="knop hoofd" id="tv">Dit scherm is de tv</button>

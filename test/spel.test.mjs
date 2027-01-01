@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as spel from '../lib/spel.mjs';
-import { RONDES, rondeLijst, vraagVan } from '../lib/vragen.mjs';
+import { RONDES, rondeLijst, rondNieuwjaar, vraagVan } from '../lib/vragen.mjs';
 import { kies } from '../public/kies.js';
 import FRAGMENTEN from '../lib/fragmenten.mjs';
 import BEGIN from '../lib/begin.mjs';
@@ -80,16 +80,18 @@ test('een hele quiz loopt door tot het einde', () => {
   spel.teamErbij(k, 'A', 'a');
   spel.start(k, RONDES.map(r => r.id));
   let n = 0;
-  while (k.fase !== 'einde' && n < 900) {
+  while (k.fase !== 'einde' && n < 1500) {
     if (k.fase === 'open') { spel.druk(k, 1, 0); spel.goed(k, 2); }
+    if (k.fase === 'kies') { const v = spel.huidigeVraag(k); spel.kies(k, 1, v.schat ?? v.goed, true, 0); }
     if (k.fase === 'doen') { if (k.beurt) spel.goed(k); else spel.klaar(k); }
     if (k.fase === 'oordeel') spel.kroon(k, 1);
     spel.volgende(k); n++;
   }
   assert.equal(k.fase, 'einde');
-  // Titel én artiest is 2 punten, Hints is bij één team vier beurten, en drie groepsopdrachten van 5 punten.
-  const gewoon = RONDES.filter(r => !r.doe).flatMap(r => r.vragen).reduce((a, x) => a + (x.max ?? 1), 0);
-  assert.equal(k.teams[0].punten, gewoon + 4 + 15);
+  // Titel én artiest is 2 punten, Wie ben ik bij de eerste aanwijzing 5, schatten 2, Hints is bij één team vier beurten,
+  // en drie groepsopdrachten van 5 punten.
+  const gewoon = RONDES.filter(r => !r.doe).flatMap(r => r.vragen).reduce((a, x) => a + (x.tips ? 5 : x.schat != null ? 2 : x.max ?? 1), 0);
+  assert.equal(k.teams[0].punten, gewoon + 4 + 4 + 15);
 });
 
 test('volwassenenmuziek: titel of artiest is 1 punt, allebei 2. Andere vragen blijven 1 punt', () => {
@@ -115,12 +117,12 @@ function doe(n, ronde) {
 test('Hints: teams om de beurt, 30 seconden, alleen het eigen team raadt', () => {
   const k = doe(2, 'v-hints');
   assert.deepEqual([k.beurt, k.eind], [1, null]);
-  assert.match(JSON.stringify(spel.zicht(k, 'meester', 0)), /Vuurwerk afsteken/);
-  for (const rol of ['tv', 'team']) assert.doesNotMatch(JSON.stringify(spel.zicht(k, rol, 0)), /Vuurwerk afsteken/);
+  assert.match(JSON.stringify(spel.zicht(k, 'meester', 0)), /Een barbecue aansteken/);
+  for (const rol of ['tv', 'team']) assert.doesNotMatch(JSON.stringify(spel.zicht(k, rol, 0)), /Een barbecue aansteken/);
   spel.volgende(k, 1000);
   assert.deepEqual([k.fase, k.beurt, k.eind, k.speelt], ['doen', 1, 31000, true]);
   assert.ok(!spel.druk(k, 2, 2000));
-  assert.doesNotMatch(JSON.stringify(spel.zicht(k, 'tv', 2000)), /Vuurwerk afsteken/);
+  assert.doesNotMatch(JSON.stringify(spel.zicht(k, 'tv', 2000)), /Een barbecue aansteken/);
   spel.goed(k);
   assert.deepEqual([k.fase, k.goedTeam, k.teams.map(t => t.punten)], ['antwoord', 1, [1, 0]]);
   spel.volgende(k); assert.deepEqual([k.fase, k.beurt], ['opdracht', 2]);
@@ -158,7 +160,7 @@ test('Hints: om en om gewoon en moeilijk, voor elk team evenveel', () => {
 });
 
 test('een ronde die uit staat is niet te kiezen en verdwijnt uit een teruggezet spel', () => {
-  assert.ok(!rondeLijst.some(r => r.id === 'a-groep') && rondeLijst.some(r => r.id === 'v-hints'));
+  assert.ok(!rondeLijst().some(r => r.id === 'a-groep') && rondeLijst().some(r => r.id === 'v-hints'));
   const k = spel.nieuweKamer('BCDF', 'c', 't');
   spel.teamErbij(k, 'A', 'a'); spel.start(k, ['v-sport', 'a-groep', 'v-hints']); spel.volgende(k);
   const nu = k.stapel[k.i];
@@ -266,6 +268,9 @@ test('de quizmaster kan altijd terug naar de rondes en daarna verder waar hij wa
     antwoord: [['v-sport'], k => { spel.volgende(k, 0); spel.toonAntwoord(k); }, 'antwoord'],
     opdracht: [['v-hints'], k => spel.volgende(k, 0), 'opdracht'],
     doen: [['v-hints'], k => { spel.volgende(k, 0); spel.volgende(k, 0); }, 'opdracht'],
+    wie: [['v-wie'], k => spel.volgende(k, 0), 'open'],
+    kies: [['v-allen'], k => spel.volgende(k, 0), 'kies'],
+    dicht: [['v-allen'], k => { spel.volgende(k, 0); spel.kies(k, 1, 2, true, 0); spel.klaar(k); }, 'dicht'],
     oordeel: [['a-groep'], k => { spel.volgende(k, 0); spel.volgende(k, 0); spel.klaar(k); }, 'oordeel'],
   };
   for (const [naam, [rondes, doe, straks]] of Object.entries(naar)) {
@@ -278,7 +283,7 @@ test('de quizmaster kan altijd terug naar de rondes en daarna verder waar hij wa
     assert.deepEqual(spel.zicht(k, 'meester', 0).pauze.straks, ['v-eten', 'v-voetbal'], naam);
     spel.verder(k, 50000);
     assert.deepEqual([k.fase, k.i, spel.huidigeVraag(k)?.id, k.geweest, k.pauze], [straks, i, vraag, geweest, null], naam);
-    if (straks === 'beurt') assert.deepEqual([k.beurt, k.eind], [2, 70000]); // weer 20 seconden
+    if (straks === 'beurt') assert.deepEqual([k.beurt, k.eind], [2, 65000]); // weer 15 seconden
     for (let n = 0; n < 400 && k.fase !== 'einde'; n++) { if (k.fase === 'open') spel.toonAntwoord(k); else if (k.beurt) { if (k.fase === 'opdracht') spel.volgende(k, 0); spel.fout(k, 0); } else spel.volgende(k, 0); }
     assert.equal(k.fase, 'einde', naam);
   }
@@ -310,5 +315,126 @@ test('begin van de liedjes: een bestaand fragment en een stuk van minstens 7 sec
     assert.ok(liedjes.has(naam) && FRAGMENTEN[naam], naam);
     assert.ok(b.van >= 0 && b.tot - b.van >= 7 && b.tot <= 29.7 && (b.refrein ?? 0) < 27, naam);
     if (b.url) assert.match(b.url, /^https:\/\/audio-ssl\.itunes\.apple\.com\/.+\.m4a$/, naam);
+  }
+});
+
+function spelen(ronde, n = 2, punten = 3) {
+  const k = spel.nieuweKamer('BCDF', 'c', 't');
+  for (let i = 1; i <= n; i++) spel.teamErbij(k, `Team ${i}`, `s${i}`);
+  spel.start(k, [ronde]); k.teams.forEach(t => { t.punten = punten; });
+  spel.volgende(k, 0);
+  return k;
+}
+const stand = k => k.teams.map(t => t.punten);
+
+test('volwassenen: 15 of 20 seconden naar keuze, kinderen altijd 20', () => {
+  for (const [ronde, tijd, eind] of [['v-sport', 15, 15000], ['v-sport', 20, 20000], ['k-dieren', 15, 20000]]) {
+    const k = spelen(ronde); k.tijd = tijd; spel.druk(k, 1, 0);
+    assert.deepEqual([k.eind, spel.zicht(k, 'tv', 0).duur], [eind, eind], ronde);
+  }
+});
+
+test('puntaftrek: alleen wie zelf drukte, ook zonder antwoord, en nooit onder nul', () => {
+  const k = spelen('v-sport');
+  spel.druk(k, 1, 0); assert.ok(spel.zicht(k, 'meester', 0).kostPunt);
+  spel.fout(k, 1); // team 1 drukte zelf: punt eraf. Team 2 krijgt de beurt vanzelf
+  assert.deepEqual([stand(k), k.gestraft, k.beurt, spel.zicht(k, 'meester', 0).kostPunt], [[2, 3], [1], 2, false]);
+  spel.fout(k, 2); assert.deepEqual([stand(k), k.fase], [[2, 3], 'antwoord']);
+  spel.volgende(k, 0); assert.deepEqual(k.gestraft, []);
+  spel.druk(k, 2, 0); spel.tijdVoorbij(k, 15000); spel.tijdVoorbij(k, 17500); // niets gezegd
+  assert.deepEqual(stand(k), [2, 2]);
+  const nul = spelen('v-sport', 2, 0); spel.druk(nul, 1, 0); spel.fout(nul, 1);
+  assert.deepEqual([stand(nul), nul.gestraft], [[0, 0], []]);
+});
+
+test('puntaftrek: niet bij kinderen, niet bij Hints, niet als het uit staat', () => {
+  const kind = spelen('k-dieren'); spel.druk(kind, 1, 0); spel.fout(kind, 1); assert.deepEqual(stand(kind), [3, 3]);
+  const hints = spelen('v-hints'); spel.volgende(hints, 0); spel.fout(hints, 1); assert.deepEqual(stand(hints), [3, 3]);
+  const uit = spelen('v-sport'); uit.aftrek = false; spel.druk(uit, 1, 0); spel.fout(uit, 1); assert.deepEqual(stand(uit), [3, 3]);
+  const weg = spelen('v-sport'); spel.druk(weg, 1, 0); spel.teamWeg(weg, 1, 1); assert.deepEqual(stand(weg), [3]);
+});
+
+test('Wie ben ik: elke 6 seconden een aanwijzing, steeds een punt minder, na 30 seconden klaar', () => {
+  const k = spelen('v-wie');
+  assert.deepEqual([k.fase, k.tips, k.eind, spel.wekker(k)], ['open', 1, 30000, 6000]);
+  for (let n = 2; n <= 5; n++) { assert.ok(!spel.tijdVoorbij(k, (n - 1) * 6000 - 1)); assert.ok(spel.tijdVoorbij(k, (n - 1) * 6000)); assert.deepEqual([k.fase, k.tips, spel.waarde(k)], ['open', n, 6 - n]); }
+  assert.equal(spel.wekker(k), 30000);
+  spel.tijdVoorbij(k, 30000); assert.deepEqual([k.fase, k.goedTeam], ['antwoord', null]);
+});
+
+test('Wie ben ik: wie drukt zet de klok stil, na een fout loopt hij verder voor de anderen', () => {
+  const k = spelen('v-wie');
+  spel.tijdVoorbij(k, 6000); spel.tijdVoorbij(k, 12000); // drie aanwijzingen
+  spel.druk(k, 1, 13000); assert.deepEqual([k.beurt, k.eind, k.over], [1, 28000, 17000]);
+  spel.fout(k, 20000);
+  assert.deepEqual([k.fase, k.beurt, k.tips, k.eind, stand(k)], ['open', null, 3, 37000, [2, 3]]); // ook het laatste team moet zelf drukken
+  assert.ok(!spel.druk(k, 1, 20001)); assert.ok(spel.druk(k, 2, 20001));
+  spel.goed(k); assert.deepEqual([k.winst, stand(k)], [3, [2, 6]]);
+  spel.volgende(k, 50000); assert.deepEqual([k.fase, k.tips, k.eind], ['open', 1, 80000]); // de volgende begint weer vooraan
+  const laat = spelen('v-wie'); for (const t of [6000, 12000, 18000, 24000]) spel.tijdVoorbij(laat, t);
+  spel.druk(laat, 1, 29500); spel.fout(laat, 31000); assert.deepEqual([laat.tips, laat.eind], [5, 36000]); // nog 5 seconden voor de ander
+});
+
+test('Wie ben ik: volgende aanwijzingen en het antwoord blijven geheim', () => {
+  const k = spelen('v-wie');
+  for (const rol of ['tv', 'team']) { const z = spel.zicht(k, rol, 0); assert.equal(z.vraag.tips.length, 1); assert.doesNotMatch(JSON.stringify(z), /Einstein|viool/); }
+  assert.match(JSON.stringify(spel.zicht(k, 'meester', 0)), /Einstein.*|viool/);
+});
+
+test('Wie ben ik op pauze: de klok gaat verder waar hij was', () => {
+  const k = spelen('v-wie'); spel.tijdVoorbij(k, 6000); spel.naarLobby(k, 10000); spel.verder(k, 90000);
+  assert.deepEqual([k.fase, k.tips, k.eind], ['open', 2, 110000]);
+});
+
+test('Iedereen antwoordt: elk team kiest zelf, elk goed antwoord is een punt', () => {
+  const k = spelen('v-allen', 3), goed = spel.huidigeVraag(k).goed, mis = (goed + 1) % 4;
+  assert.deepEqual([k.fase, k.eind], ['kies', 20000]);
+  assert.ok(!spel.druk(k, 1, 0));
+  for (const raar of [-1, 4, 1.5, '1', null, NaN]) assert.ok(!spel.kies(k, 1, raar, true, 0));
+  assert.ok(spel.kies(k, 1, mis, true, 1000)); assert.ok(!spel.kies(k, 1, mis, true, 1001)); assert.ok(spel.kies(k, 1, goed, true, 2000)); // je mag nog wisselen
+  spel.kies(k, 2, mis, true, 3000); assert.equal(k.eind, 20000);
+  const tv = spel.zicht(k, 'tv', 3000); assert.deepEqual([tv.klaar, tv.keuzes, tv.vraag.goed], [[1, 2], {}, undefined]);
+  spel.kies(k, 3, goed, true, 4000); assert.equal(k.eind, 7000); // iedereen klaar, nog 3 seconden
+  spel.tijdVoorbij(k, 7000); assert.deepEqual([k.fase, k.eind, stand(k)], ['dicht', null, [3, 3, 3]]);
+  assert.ok(!spel.kies(k, 2, goed, true, 7001));
+  assert.deepEqual([spel.zicht(k, 'team', 0).keuzes, spel.zicht(k, 'meester', 0).keuzes], [{}, { 1: goed, 2: mis, 3: goed }]);
+  spel.volgende(k); assert.deepEqual([k.fase, k.winnaars, k.winst, stand(k)], ['antwoord', [1, 3], 1, [4, 3, 4]]); // fout kost niets
+});
+
+test('Iedereen antwoordt: een team zonder telefoon houdt de klok niet op', () => {
+  const k = spelen('v-allen', 3);
+  spel.kies(k, 1, 0, true, 1000, id => id !== 3); spel.kies(k, 2, 0, true, 2000, id => id !== 3);
+  assert.equal(k.eind, 5000);
+});
+
+test('Schatten: wie er het dichtst bij zit krijgt 2 punten, bij gelijk allebei', () => {
+  const k = spelen('v-schat', 4); // 465 treden
+  assert.equal(k.eind, 30000);
+  spel.kies(k, 1, 4, false, 1000); spel.kies(k, 1, 400, false, 1200); spel.kies(k, 2, 460, true, 2000); spel.kies(k, 3, 470, true, 2000); // team 4 doet niets
+  assert.deepEqual(spel.zicht(k, 'tv', 0).klaar, [2, 3]);
+  spel.tijdVoorbij(k, 30000); spel.volgende(k);
+  assert.deepEqual([k.winnaars, k.winst, stand(k)], [[2, 3], 2, [3, 5, 5, 3]]);
+  spel.volgende(k, 0); spel.klaar(k); spel.volgende(k); // niemand antwoordt
+  assert.deepEqual([k.fase, k.winnaars], ['antwoord', []]);
+});
+
+test('Hints voor kinderen: alleen gewone woorden', () => {
+  const k = spelen('k-hints', 3);
+  assert.deepEqual([k.fase, k.stapel.length], ['opdracht', 13]);
+});
+
+test('Oud & nieuw staat alleen rond de jaarwisseling in de lijst', () => {
+  const er = d => rondeLijst(new Date(d)).filter(r => r.id.includes('oudnieuw')).length;
+  assert.deepEqual(['2027-07-01T12:00Z', '2027-12-25T22:59Z', '2027-12-25T23:00Z', '2027-12-31T22:59Z', '2027-12-31T23:00Z'].map(er), [0, 0, 2, 2, 0]);
+  assert.ok(!rondNieuwjaar(new Date('2027-05-05T12:00Z')));
+  for (const r of rondeLijst(new Date('2027-07-01T12:00Z'))) for (const v of RONDES.find(x => x.id === r.id).vragen) assert.doesNotMatch(JSON.stringify(v), /oudejaar|nieuwjaar|oliebol|vuurwerk/i, v.id);
+});
+
+test('elke vraag is compleet', () => {
+  for (const r of RONDES) for (const v of r.vragen) {
+    assert.ok(v.tekst && v.antwoord, v.id);
+    if (r.soort === 'wie') assert.equal(v.tips.length, 5, v.id);
+    if (r.soort === 'allen') assert.ok(v.schat != null || v.opties[v.goed], v.id);
+    if (v.opties && v.goed == null) assert.ok(v.opties.includes(v.antwoord.slice(3)), v.id);
   }
 });

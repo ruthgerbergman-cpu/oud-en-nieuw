@@ -1,13 +1,20 @@
 import { KLEUR } from './hulp.js';
 
 // Twee kanonnen vanuit de onderhoeken, daarna dwarrelt alles naar beneden.
-export function confetti(canvas, duur = 4200) {
+export function confetti(canvas, duur = 4200, rustig = false) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = canvas.getContext('2d'), W = canvas.width = innerWidth, H = canvas.height = innerHeight, kleuren = [...KLEUR, '#ffffff'];
   const snippers = Array.from({ length: 320 }, (_, i) => {
     const links = i % 2, hoek = (links ? -1.05 : -2.09) + (Math.random() - .5) * .9, v = H * (.016 + Math.random() * .02);
     return { x: links ? -10 : W + 10, y: H * .92, vx: Math.cos(hoek) * v * 1.5, vy: Math.sin(hoek) * v, na: Math.random() * 350, r: Math.random() * 6.3, dr: (Math.random() - .5) * .35, b: H * (.018 + Math.random() * .02), k: kleuren[i % kleuren.length], w: Math.random() * 6.3 };
   });
+  // Rustig beeld: de snippers hangen stil. Dat kan een draadloze verbinding naar de tv veel beter aan.
+  if (rustig) {
+    for (const s of snippers) {
+      c.save(); c.translate(Math.random() * W, Math.random() * H * .8); c.rotate(s.r); c.fillStyle = s.k; c.fillRect(-s.b / 2, -s.b / 3, s.b, s.b * .66); c.restore();
+    }
+    return void setTimeout(() => canvas.remove(), 2500);
+  }
   const begin = performance.now(); let vorige = begin;
   requestAnimationFrame(function stap(t) {
     if (!canvas.isConnected) return;
