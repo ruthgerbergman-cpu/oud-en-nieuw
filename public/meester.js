@@ -3,7 +3,7 @@ import { mijnSleutel } from './app.js';
 
 export function startMeester(code, claim) {
   const sleutel = mijnSleutel(), plek = `quiz-kopie-${code}`;
-  let s = null, doel = 's', gekozen = null, door = true, tijd, open = false, weg = null, vorigeStand = 2;
+  let s = null, doel = 's', gekozen = null, door = true, tijd, open = false, weg = null, vorigeStand = 2, eigen = ''; // eigen: wat de quizmaster zelf aan het typen is bij Teken het!
   blijfWakker();
   const lijn = verbind({
     hallo: () => ({ t: 'hallo', rol: 'meester', code, sleutel, claim, kopie: lees(plek) ?? undefined, eerder: eerder() }),
@@ -50,14 +50,14 @@ export function startMeester(code, claim) {
     <button data-p="-1" data-t="${t.id}" aria-label="Punt eraf bij ${esc(t.naam)}">−</button><span class="p">${t.punten}</span><button data-p="1" data-t="${t.id}" aria-label="Punt erbij voor ${esc(t.naam)}">+</button>
     ${s.fase === 'lobby' || !t.er ? `<button data-weg="${t.id}" aria-label="${esc(t.naam)} verwijderen">${weg === t.id ? '?' : '×'}</button>` : ''}</div>`).join('') : '<p>Nog geen teams. Laat ze de grote code op de tv scannen.</p>'}</section>`;
 
-  const WAT = { hints: 'beurt', groep: 'opdracht' };
+  const WAT = { hints: 'beurt', teken: 'beurt', groep: 'opdracht' };
   const standen = () => `<div class="keuze vier">${['Uit', 'Zacht', 'Normaal', 'Hard'].map((t, i) => `<button data-deuntje="${i}" aria-pressed="${s.deuntje === i}">${t}</button>`).join('')}</div>`;
 
   const beeld = () => `<div class="keuze twee"><button data-rustig="0" aria-pressed="${!s.rustig}">Feestelijk</button><button data-rustig="1" aria-pressed="${s.rustig}">Rustig</button></div>`;
 
   function lobby() {
     if (!gekozen) zet(doel);
-    const n = aan().length, l = vers(), klaar = lijst().filter(r => !l.includes(r)), min = aan().reduce((a, r) => a + r.aantal * (r.doe === 'groep' ? 3 : r.soort === 'allen' ? 1 : 1.4), 0);
+    const n = aan().length, l = vers(), klaar = lijst().filter(r => !l.includes(r)), min = aan().reduce((a, r) => a + r.aantal * (r.doe === 'groep' ? 3 : r.doe === 'teken' ? 2 : r.soort === 'allen' ? 1 : 1.4), 0);
     const rij = r => `<label><input type="checkbox" data-ronde="${r.id}"${gekozen.has(r.id) ? ' checked' : ''}><span>${esc(r.naam)}${vaker(r) ? `<em>${dag(s.eerder[r.id])}</em>` : ''}</span><small>${r.vanaf && r.doe ? `vanaf ${r.vanaf} jaar` : r.doe === 'groep' ? `${r.aantal} opdrachten` : r.doe ? `${r.aantal || 3} beurten` : r.vanaf ? `vanaf ${r.vanaf} jaar` : doel === 's' ? 'volwassenen' : `${r.aantal} vragen`}</small></label>`;
     return `${tvMelding()}${pauze()}<section><h2>Voor wie is de quiz?</h2><div class="keuze">${[['k', 'Kinderen'], ['v', 'Volwassenen'], ['s', 'Samen']].map(([d, t]) => `<button data-doel="${d}" aria-pressed="${doel === d}">${t}</button>`).join('')}</div>
       ${doel === 's' ? '<p>Een kinderronde en een volwassenenronde wisselen elkaar af.</p>' : ''}</section>
@@ -81,17 +81,31 @@ export function startMeester(code, claim) {
   const tvMelding = () => (s.tvOud ? `<section class="let"><h2>De tv heeft de nieuwste versie nog niet</h2><p>Ververs de pagina op de tv (F5) en klik op “Verder met de quiz”. De punten blijven staan.</p></section>`
     : !s.tvEr ? '<section class="let"><h2>De tv is niet verbonden</h2><p>Open de quiz op de tv en klik op “Verder met de quiz”.</p></section>' : '');
 
+  // Teken het!: eerst kiest de quizmaster een woord, uit de lijst of zelf bedacht. Daarna start de tijd.
+  function kiesTekening(v, t) {
+    const kop = `<section class="beurtnu" style="--k:${KLEUR[t?.kleur ?? 0]}"><span>${esc(t?.naam ?? '')}</span></section>`;
+    if (v.gekozen) return [`${kop}<section><p>Dit gaat de tekenaar tekenen:</p><div class="aw woord"><b>${esc(v.antwoord)}</b></div><p>De tekenaar ziet het op de telefoon van het team. Kan die nog niet lezen? Fluister het even in.</p></section>`,
+      `<button class="knop" data-doe="wissel">Iets anders</button><button class="knop hoofd" data-doe="volgende">Start ${v.sec} seconden</button>`];
+    const soorten = [...new Set(s.woorden.map(w => w.soort))];
+    return [`${kop}<section><h2>Wat gaat dit team tekenen?</h2><form id="zelf"><label for="eigen">Bedenk zelf iets</label><div class="rij"><input id="eigen" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Bijvoorbeeld: tante in de sloot"><button class="knop">Kies</button></div></form></section>
+      <section class="woorden"><h2>Of kies uit de lijst</h2>${soorten.map(x => `<h3>${esc(x)}</h3><div class="woordrij">${s.woorden.filter(w => w.soort === x).map(w => `<button data-woord="${w.id}"${w.al ? ' class="al"' : ''}>${esc(w.woord)}</button>`).join('')}</div>`).join('')}<p>Doorgestreept is al een keer getekend. Kiezen kan dan nog steeds.</p></section>`,
+    '<button class="knop hoofd" data-verras>Verras me</button>'];
+  }
+
   // Kaart en knoppen van een doe-opdracht.
   function doeOpdracht(v, t) {
-    const hints = v.doe === 'hints', tel = s.fase === 'doen' ? '<span class="tel" data-tel>0</span>' : '';
+    if (v.doe === 'teken' && s.fase === 'opdracht') return kiesTekening(v, t);
+    if (!v.gekozen) return [`<section class="beurtnu" style="--k:${KLEUR[t?.kleur ?? 0]}"><span>${esc(t?.naam ?? '')}</span></section><section><h2>Gewoon of moeilijk?</h2><p>Het team kiest op de eigen telefoon. Je kunt het ook hier aantikken.</p></section>`,
+      '<button class="knop" data-zwaar="0">Gewoon<small>1 punt</small></button><button class="knop" data-zwaar="1">Moeilijk<small>3 punten</small></button>'];
+    const teken = v.doe === 'teken', hints = v.doe === 'hints' || teken, tel = s.fase === 'doen' ? '<span class="tel" data-tel>0</span>' : '';
     const kop = hints ? `<section class="beurtnu" style="--k:${KLEUR[t?.kleur ?? 0]}"><span>${esc(t?.naam ?? '')}</span>${tel}</section>` : tel ? `<section class="beurtnu" style="--k:var(--vonk)"><span>Alle teams</span>${tel}</section>` : '';
     const uitleg = { opdracht: hints ? 'Laat dit alleen zien aan degene die het gaat uitbeelden:' : 'Lees de opdracht voor. De teams beginnen als jij de tijd start.', oordeel: 'Wie krijgt de 5 punten? Tik op een of meer teams.' }[s.fase] ?? '';
-    const kaart = hints ? `<section>${uitleg ? `<p>${uitleg}</p>` : ''}<div class="aw woord"><small>${esc(v.tekst)}</small><b>${esc(v.antwoord)}</b></div><p>Alleen gebaren. Niet praten en geen geluid maken.</p></section>`
+    const kaart = hints ? `<section>${uitleg ? `<p>${uitleg}</p>` : ''}<div class="aw woord">${teken ? '' : `<small>${esc(v.tekst)}</small>`}<b>${esc(v.antwoord)}</b></div><p>${teken ? 'Geen letters, geen cijfers en niet praten. De tekening zie je op de tv.' : 'Alleen gebaren. Niet praten en geen geluid maken.'}</p>${s.fase === 'opdracht' && v.niveau != null ? `<p>Gekozen: <b>${v.niveau ? 'moeilijk, 3 punten' : 'gewoon, 1 punt'}</b></p><button class="knop" data-zwaar="${v.niveau ? 0 : 1}">Verkeerd getikt? Maak er ${v.niveau ? 'gewoon' : 'moeilijk'} van</button>` : ''}</section>`
       : `<section>${uitleg ? `<p>${uitleg}</p>` : ''}<h2>${esc(v.titel)}</h2><p class="vr">${esc(s.fase === 'oordeel' ? v.na : v.tekst)}</p><div class="aw"><small>${esc(v.noot)}</small></div>
         ${s.fase === 'oordeel' ? s.teams.map(x => `<button class="knop kroon" style="--k:${KLEUR[x.kleur]}" data-kroon="${x.id}" aria-pressed="${s.winnaars.includes(x.id)}">${esc(x.naam)}</button>`).join('') : ''}</section>`;
     const balk = s.fase === 'opdracht' ? `<button class="knop" data-doe="wissel">${hints ? 'Ander woord' : 'Andere opdracht'}</button><button class="knop hoofd" data-doe="volgende">Start ${v.sec} seconden</button>`
       : s.fase === 'oordeel' ? `<button class="knop hoofd" data-doe="volgende">${s.winnaars.length ? `Geef ${s.winnaars.length === 1 ? '' : `${s.winnaars.length} teams `}5 punten` : 'Niemand krijgt punten'}</button>`
-        : hints ? '<button class="knop nee" data-doe="fout">Niet geraden</button><button class="knop ja" data-doe="goed">Geraden</button>' : '<button class="knop hoofd" data-doe="klaar">Stop de tijd</button>';
+        : hints ? `<button class="knop nee" data-doe="fout">Niet geraden${s.kostPunt ? '<small>1 punt eraf</small>' : ''}</button><button class="knop ja" data-doe="goed">Geraden${v.niveau != null ? `<small>${v.niveau ? '3 punten' : '1 punt'}</small>` : ''}</button>` : '<button class="knop hoofd" data-doe="klaar">Stop de tijd</button>';
     return [kop + kaart, balk];
   }
 
@@ -101,7 +115,7 @@ export function startMeester(code, claim) {
     const v = s.vraag, t = s.beurt && s.teams.find(x => x.id === s.beurt), inBeurt = s.fase === 'beurt' || s.fase === 'tijdom';
     let kaart = '', balk = '';
     if (v?.doe && s.fase !== 'antwoord') [kaart, balk] = doeOpdracht(v, t);
-    else if (s.fase === 'ronde') { kaart = `<section><h2>${esc(s.ronde.naam)}</h2><p>${esc(s.ronde.intro)}</p></section>`; balk = `<button class="knop hoofd" data-doe="volgende">${{ hints: 'Eerste beurt', groep: 'Eerste opdracht' }[s.ronde.doe] ?? 'Eerste vraag'}</button>`; }
+    else if (s.fase === 'ronde') { kaart = `<section><h2>${esc(s.ronde.naam)}</h2><p>${esc(s.ronde.intro)}</p></section>`; balk = `<button class="knop hoofd" data-doe="volgende">${{ hints: 'Eerste beurt', teken: 'Eerste beurt', groep: 'Eerste opdracht' }[s.ronde.doe] ?? 'Eerste vraag'}</button>`; }
     else if (s.fase === 'einde') { kaart = '<section><h2>De quiz is klaar</h2><p>De winnaar staat op de tv. Zin in meer? De teams blijven staan en je kiest zelf of de punten doortellen.</p></section>'; balk = '<button class="knop hoofd" data-doe="lobby">Nog een rondje</button>'; }
     else if (s.fase === 'kies' || s.fase === 'dicht') {
       const dicht = s.fase === 'dicht';
@@ -134,8 +148,11 @@ export function startMeester(code, claim) {
     // Niets veranderd? Dan het scherm met rust laten, anders kan een tik van de quizmaster verloren gaan.
     if (html !== staatEr) {
       const y = scrollY;
+      const typt = document.activeElement?.id === 'eigen', nieuw = !staatEr.includes('id="zelf"');
       app.innerHTML = staatEr = html;
       scrollTo(0, y);
+      const veld = document.getElementById('eigen');
+      if (veld) { if (nieuw) { eigen = ''; scrollTo(0, 0); } veld.value = eigen; veld.oninput = () => { eigen = veld.value; }; if (typt) veld.focus(); } // wat er al getypt was, blijft staan
       app.querySelector('details')?.addEventListener('toggle', e => { open = e.target.open; });
     }
     clearInterval(tijd);
@@ -149,11 +166,16 @@ export function startMeester(code, claim) {
     return false;
   }
 
+  const kiesWoord = w => lijn.zend({ t: 'woord', op: `${s.i}/${s.fase}/${s.beurt ?? ''}`, ...w });
+  app.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'zelf') { if (eigen.trim()) kiesWoord({ woord: eigen }); else meld('Typ eerst wat er getekend moet worden.'); } });
   app.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !s) return;
     const d = b.dataset;
     if (d.doe === 'start') lijn.zend({ t: 'start', rondes: volgorde(), door });
     else if (d.doe) lijn.zend({ t: d.doe, op: `${s.i}/${s.fase}/${s.beurt ?? ''}`, punten: d.punten ? +d.punten : undefined });
+    else if (d.woord) kiesWoord({ id: d.woord });
+    else if (d.zwaar) lijn.zend({ t: 'niveau', op: `${s.i}/${s.fase}/${s.beurt ?? ''}`, zwaar: d.zwaar === '1' });
+    else if ('verras' in d) { const vers = s.woorden.filter(w => !w.al), uit = vers.length ? vers : s.woorden; kiesWoord({ id: uit[Math.floor(Math.random() * uit.length)].id }); }
     else if (d.kroon) lijn.zend({ t: 'kroon', team: +d.kroon });
     else if (d.doel) { zet(d.doel); teken(); }
     else if (d.door) { door = d.door === '1'; teken(); }

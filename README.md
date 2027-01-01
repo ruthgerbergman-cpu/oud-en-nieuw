@@ -12,7 +12,8 @@ Een quiz voor op de tv, met één telefoon per team als drukknop en een telefoon
 - **Wie ben ik?** Vijf aanwijzingen in 30 seconden. De eerste is 5 punten waard, de laatste 1.
 - **Iedereen antwoordt:** elk team kiest op de eigen telefoon. Bij Schatten wint wie er het dichtst bij zit.
 - **Muziek:** de teams horen eerst een stuk zonder de titel. Titel en artiest tellen los.
-- **Hints:** één teamgenoot beeldt iets uit, de rest raadt.
+- **Hints:** één teamgenoot beeldt iets uit, de rest raadt. Volwassenen kiezen per beurt gewoon (1 punt) of moeilijk (3 punten); niet geraden is 1 punt eraf.
+- **Teken het!:** één teamgenoot tekent op de telefoon en de tekening verschijnt meteen op de tv. De quizmaster kiest het woord uit een lijst of typt zelf iets.
 
 De quizmaster kiest 15 of 20 seconden, wel of geen punt aftrek bij een fout, en een feestelijk of rustig beeld op de tv.
 

@@ -1,10 +1,13 @@
 import { app, esc, KLEUR, verbind, blijfWakker, tel, loopt, getal, keusTekst } from './hulp.js';
 import { mijnSleutel } from './app.js';
+import { tekenaar } from './tekenen.js';
 
 export function startTeam(code) {
   const sleutel = mijnSleutel();
-  let naam, s = null, lijn, tijd, was = '', gedrukt = null, keus = null;
-  const ga = () => { lijn = verbind({ hallo: () => ({ t: 'hallo', rol: 'team', code, sleutel, naam }), staat, nee, dicht }); };
+  let naam, s = null, lijn, tijd, was = '', gedrukt = null, keus = null, kijkt = 0;
+  const pen = tekenaar(b => lijn.zend(b));
+  addEventListener('resize', () => pen.opnieuwTekenen());
+  const ga = () => { lijn = verbind({ hallo: () => ({ t: 'hallo', rol: 'team', code, sleutel, naam }), staat, nee, dicht, overig: b => { if (b.t === 'teken') pen.ontvang(b); } }); };
 
   function nee(b) {
     if (b.reden === 'onbekend') {
@@ -32,6 +35,13 @@ export function startTeam(code) {
     app.querySelector('footer').textContent = !keus ? 'Overleg en kies.' : !keus.vast ? 'Tik op “Zet vast” als jullie het eens zijn.' : s.vraag.schat ? `Vastgezet: ${getal(keus.w)}. Aanpassen kan nog.` : 'Gekozen. Wisselen kan nog tot de tijd om is.';
   }
 
+  // Het woord staat verborgen, want de rest van het team zit ernaast. Een tik laat het vier tellen zien.
+  function toonWoord() {
+    const b = document.getElementById('woord'); if (!b) return;
+    b.textContent = kijkt ? s.woord : s.fase === 'doen' ? 'Woord' : 'Tik om het te zien'; b.classList.toggle('open', !!kijkt);
+  }
+  function kijk() { clearTimeout(kijkt); kijkt = kijkt ? 0 : setTimeout(() => { kijkt = 0; toonWoord(); }, 4000); toonWoord(); }
+
   function staat(n) {
     s = n;
     // Ging de druk verloren doordat de wifi haperde, dan sturen we hem alsnog.
@@ -45,7 +55,21 @@ export function startTeam(code) {
     let vlak = 'var(--nacht)', op = 'var(--papier)', midden, onder = '';
     const vol = () => { vlak = k; op = 'var(--inkt)'; };
     const vr = s.vraag, gewonnen = s.goedTeam === ik.id || s.winnaars.includes(ik.id), straf = s.gestraft.includes(ik.id);
-    if (s.fase === 'opdracht' && mijnBeurt) { vol(); midden = '<h1>Jullie beurt!</h1><p>Wijs één teamgenoot aan. Die loopt naar de quizmaster en beeldt daarna uit wat er staat.</p>'; }
+    const tekent = vr?.doe === 'teken' && mijnBeurt;
+    if (tekent && s.fase === 'doen') {
+      pen.begin(s.i);
+      midden = `<div class="tekenkop"><span class="tel" data-tel></span><button id="woord" class="knop"></button></div>${pen.html()}`;
+    }
+    else if (tekent && s.fase === 'opdracht') {
+      pen.vergeet(); vol();
+      midden = vr.gekozen ? '<h1>Alleen voor de tekenaar</h1><button id="woord" class="knop"></button><p>Weet je het? Zeg het tegen de quizmaster, dan start de tijd.</p>'
+        : '<h1>Jullie beurt!</h1><p>Wijs één tekenaar aan en geef die de telefoon. De quizmaster kiest wat je gaat tekenen.</p>';
+    }
+    else if (s.fase === 'opdracht' && mijnBeurt && !vr.gekozen) {
+      vol(); midden = '<h1>Jullie beurt!</h1><p>Hoe moeilijk durven jullie?</p><div class="durf"><button data-zwaar="0">Gewoon<b>1 punt</b></button><button data-zwaar="1">Moeilijk<b>3 punten</b></button></div>';
+      onder = s.metAftrek ? 'Niet geraden is 1 punt eraf.' : 'Overleg en kies.';
+    }
+    else if (s.fase === 'opdracht' && mijnBeurt) { vol(); midden = `<h1>${vr.niveau ? 'Moeilijk, 3 punten!' : 'Jullie beurt!'}</h1><p>Wijs één teamgenoot aan. Die loopt naar de quizmaster en beeldt daarna uit wat er staat.</p>`; }
     else if (s.fase === 'doen' && mijnBeurt) { vol(); midden = `<h1>Raden maar!</h1><span class="tel" data-tel></span><p>${esc(vr.tekst)}</p>`; }
     else if (s.fase === 'opdracht' && !ander) midden = `<h1>${esc(vr.titel)}</h1><p>${esc(vr.tekst)}</p>`;
     else if (s.fase === 'doen' && !ander) midden = `<h1>${esc(vr.titel)}</h1><span class="tel" data-tel></span><p>${esc(vr.tekst)}</p>`;
@@ -62,19 +86,21 @@ export function startTeam(code) {
     else if (s.fase === 'dicht') { const w = s.keus?.w; midden = `<h1>${w == null ? 'Te laat' : 'Binnen!'}</h1><p>${w == null ? 'Jullie hebben niets gekozen.' : `Jullie antwoord: ${vr.plaatjes ? `${vr.plaatjes[w]} ` : ''}${esc(vr.schat ? getal(w) : vr.opties[w])}`}</p>`; }
     else if (s.fase === 'beurt' && mijnBeurt) { vol(); midden = '<h1>Jullie beurt!</h1><span class="tel" data-tel></span><p>Overleg en geef antwoord.</p>'; }
     else if (s.fase === 'tijdom' && mijnBeurt) { vol(); midden = '<h1>Tijd!</h1>'; }
-    else if (ander) midden = `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>${vr.doe ? 'is aan de beurt. Niets voorzeggen!' : geweest ? 'is nu aan de beurt.' : 'is aan de beurt. Blijf opletten!'}</p>`;
+    else if (ander) midden = `<h1 style="color:${KLEUR[ander.kleur]}">${esc(ander.naam)}</h1><p>${vr.doe === 'teken' ? 'is aan de beurt. Kijk mee op de tv, maar niets voorzeggen!' : vr.doe ? 'is aan de beurt. Niets voorzeggen!' : geweest ? 'is nu aan de beurt.' : 'is aan de beurt. Blijf opletten!'}</p>`;
     else if (s.fase === 'open') midden = `<h1>${straf ? 'Fout: 1 punt eraf' : 'Jullie zijn geweest'}</h1><p>Nu mogen de anderen.</p>`;
-    else if (s.fase === 'antwoord') { if (gewonnen) { vol(); midden = `<h1>${vr.max === 2 && s.winst === 2 ? 'Allebei goed!' : 'Goed!'} +${s.winst}</h1>`; } else if (vr.soort === 'allen') midden = `<h1>${vr.schat && s.keus ? 'Net niet!' : 'Helaas'}</h1><p>Het was ${esc(vr.antwoord)}.${s.keus ? ` Jullie kozen ${esc(keusTekst(vr, s.keus.w))}.` : ''}</p>`; else if (vr.doe === 'groep') midden = `<h1>${s.winnaars.length ? 'Net niet!' : 'Geen punten'}</h1><p>${s.winnaars.length ? `Punten voor ${s.teams.filter(t => s.winnaars.includes(t.id)).map(t => esc(t.naam)).join(' en ')}.` : 'Op naar de volgende.'}</p>`; else midden = `<h1>${s.goedTeam ? (s.winst > 1 ? 'Punten voor de ander' : 'Punt voor de ander') : 'Geen punt'}</h1><p>${esc(vr.antwoord)}</p>`; }
+    else if (s.fase === 'antwoord') { if (gewonnen) { vol(); midden = `<h1>${vr.max === 2 && s.winst === 2 ? 'Allebei goed!' : 'Goed!'} +${s.winst}</h1>`; } else if (vr.soort === 'allen') midden = `<h1>${vr.schat && s.keus ? 'Net niet!' : 'Helaas'}</h1><p>Het was ${esc(vr.antwoord)}.${s.keus ? ` Jullie kozen ${esc(keusTekst(vr, s.keus.w))}.` : ''}</p>`; else if (vr.doe === 'groep') midden = `<h1>${s.winnaars.length ? 'Net niet!' : 'Geen punten'}</h1><p>${s.winnaars.length ? `Punten voor ${s.teams.filter(t => s.winnaars.includes(t.id)).map(t => esc(t.naam)).join(' en ')}.` : 'Op naar de volgende.'}</p>`; else midden = `<h1>${straf ? '1 punt eraf' : s.goedTeam ? (s.winst > 1 ? 'Punten voor de ander' : 'Punt voor de ander') : 'Geen punt'}</h1><p>${esc(vr.antwoord)}</p>`; }
     else if (s.fase === 'aftel') midden = '<h1>Klaar voor het liedje?</h1><p>De knop verschijnt zodra de muziek start.</p>';
     else if (s.fase === 'ronde') midden = `<h1>${esc(s.ronde.naam)}</h1><p>${s.ronde.soort === 'allen' ? 'Bij deze ronde kiest elk team een antwoord op de telefoon.' : 'De ronde begint zo. Houd je duim klaar.'}</p>`;
     else if (s.fase === 'einde') midden = `<h1>${ik.punten === Math.max(...s.teams.map(t => t.punten)) ? 'Gewonnen!' : 'Klaar!'}</h1><p>Eindstand: ${ik.punten} ${ik.punten === 1 ? 'punt' : 'punten'}</p>`;
     else { vol(); midden = '<h1>Jullie doen mee!</h1><p>Leg de telefoon midden in het team en wacht op de quizmaster.</p>'; }
 
-    const nu = [s.fase, s.i, s.beurt, geweest, s.goedTeam, ik.punten, ik.naam, ander?.naam, vr?.titel, vr?.tekst, s.gestraft.length].join('|');
+    const nu = [s.fase, s.i, s.beurt, geweest, s.goedTeam, ik.punten, ik.naam, ander?.naam, vr?.titel, vr?.tekst, vr?.gekozen, s.woord, s.gestraft.length].join('|');
     if (nu !== was) {
       if (mijnBeurt && (s.fase === 'beurt' || s.fase === 'opdracht')) navigator.vibrate?.([80, 60, 160]);
-      was = nu;
-      app.innerHTML = `<div class="team" style="--vlak:${vlak};--op:${op}"><header><span>${esc(ik.naam)}</span><b>${ik.punten}</b></header><main>${midden}</main><footer>${onder}</footer></div>`;
+      was = nu; clearTimeout(kijkt); kijkt = 0;
+      app.innerHTML = `<div class="team${tekent && s.fase === 'doen' ? ' tekent' : ''}" style="--vlak:${vlak};--op:${op}"><header><span>${esc(ik.naam)}</span><b>${ik.punten}</b></header><main>${midden}</main><footer>${onder}</footer></div>`;
+      if (document.getElementById('woord')) { document.getElementById('woord').onclick = kijk; toonWoord(); }
+      if (document.getElementById('vel')) pen.koppel();
       const b = document.getElementById('b');
       if (b) {
         const druk = e => { e.preventDefault(); b.classList.add('in'); gedrukt = s.i; lijn.zend({ t: 'druk' }); navigator.vibrate?.(40); };
@@ -82,6 +108,7 @@ export function startTeam(code) {
         b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') druk(e); });
       }
       for (const x of app.querySelectorAll('[data-w]')) x.onclick = () => { keus = { i: s.i, w: +x.dataset.w, vast: true }; stuurKeus(); navigator.vibrate?.(40); toonKeus(); };
+      for (const x of app.querySelectorAll('[data-zwaar]')) x.onclick = () => { lijn.zend({ t: 'niveau', i: s.i, zwaar: x.dataset.zwaar === '1' }); navigator.vibrate?.(40); };
       const n = document.getElementById('n');
       if (n) {
         if (keus) n.value = keus.w;
@@ -91,6 +118,7 @@ export function startTeam(code) {
         document.getElementById('g').onsubmit = e => { e.preventDefault(); lees(true); n.blur(); };
       }
     }
+    if (tekent && s.fase === 'doen') pen.controleer(s.vel);
     if (s.fase === 'kies') toonKeus(); else { const f = app.querySelector('footer'); if (f && f.textContent !== onder) f.textContent = onder; }
     clearInterval(tijd);
     if (loopt(s)) { tel(s.eind); tijd = setInterval(() => tel(s.eind), 100); }

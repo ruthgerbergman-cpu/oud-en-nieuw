@@ -6,7 +6,9 @@ import { zandloper, zandloperSvg } from './zandloper.js';
 import { vuurwerk } from './vuurwerk.js';
 import { confetti } from './confetti.js';
 import { zoekFragment } from './kies.js';
+import { schets } from './schets.js';
 
+let tekening = { i: null, lijnen: [] }, vel = null; // Teken het!: komt los van de stand binnen, rechtstreeks van de telefoon
 let s = null, vorig = null, getekend = '', stopVuurwerk = () => {}, onbekendSinds = 0;
 
 export function startTv(oud) {
@@ -16,7 +18,9 @@ export function startTv(oud) {
   let kamer = oud ?? null, kopie = oud ? lees('quiz-tv-kopie') : null;
   app.innerHTML = '<div class="tvscherm"><main class="toneel" id="toneel"></main><footer class="stand" id="stand"></footer></div><div id="effect"></div><div id="over"></div><div id="bij"></div>';
   document.addEventListener('pointerdown', () => { if (s?.speelt && audio.paused) muziek(); });
+  addEventListener('resize', () => hangOp());
   const lijn = verbind({
+    overig: b => { if (b.t === 'teken') erbij(b); },
     bijwerken: false, // na opnieuw laden is een klik nodig voor het geluid, dus dat kiest de quizmaster zelf
     // De tv bewaart het hele spel. Start de server opnieuw, dan zet de tv de kamer meteen terug.
     hallo: () => ({ t: 'hallo', rol: 'tv', code: kamer?.code, sleutel: kamer?.sleutel, kopie: kamer && kopie?.code === kamer.code ? kopie : undefined, eerder: eerder(), rustig: lees('quiz-rustig') === true }),
@@ -156,7 +160,24 @@ function qr(url) {
   return q.createSvgTag({ scalable: true, margin: 0 });
 }
 
-const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.vraag ? `${{ hints: 'Beurt', groep: 'Opdracht' }[s.vraag.doe] ?? 'Vraag'} ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
+// Teken het!: nieuwe punten meteen op het vel zetten. Alleen bij iets heels tekenen we alles opnieuw.
+function erbij(b) {
+  if (b.alles) { tekening = { i: b.i, lijnen: b.alles }; return vel?.alles(mijnLijnen()); }
+  if (tekening.i !== b.i) tekening = { i: b.i, lijnen: [] };
+  const l = tekening.lijnen[b.l] ??= [b.k];
+  if (l.length !== b.van) return; // er ontbreekt iets, dan volgt zo de hele tekening
+  l.push(...b.p); vel?.lijn(l, (b.van - 1) / 2);
+}
+const mijnLijnen = () => (tekening.i === s?.i ? tekening.lijnen.filter(Boolean) : []);
+// Het vel zo groot als er past.
+function hangOp() {
+  const c = document.getElementById('vel'); vel = null; if (!c) return;
+  const vak = c.parentElement, maat = Math.floor(Math.min(vak.clientHeight, vak.clientWidth * .6));
+  c.style.width = c.style.height = `${maat}px`; vel = schets(c); vel.alles(mijnLijnen());
+}
+const tekenvel = naast => `${regel()}<div class="tekenvlak"><canvas id="vel" class="vel"></canvas><div class="naast">${naast}</div></div>`;
+
+const regel = () => `<div class="regel"><span>${s.ronde ? `Ronde ${s.ronde.nr} van ${s.ronde.van}: ${esc(s.ronde.naam)}` : ''}</span><span>${s.vraag ? `${{ hints: 'Beurt', teken: 'Beurt', groep: 'Opdracht' }[s.vraag.doe] ?? 'Vraag'} ${s.vraag.nr} van ${s.ronde.aantal}` : `Kamer ${s.code}`}</span></div>`;
 const opties = v => v.opties ? `<ul class="opties${v.plaatjes ? ' plaatjes' : ''}">${v.opties.map((o, i) => `<li>${v.plaatjes ? `<i class="plaat">${v.plaatjes[i]}</i>` : v.opties.length > 2 ? `<b>${'ABCD'[i]}</b>` : ''}${esc(o)}</li>`).join('')}</ul>` : '';
 const emoji = v => v.emoji ? `<div class="emoji">${v.emoji}</div>` : '';
 // Grootste letter waarbij het langste woord nog op één regel past en de tekst in twee regels.
@@ -180,7 +201,7 @@ const TONEEL = {
       <div class="qrs">${s.meester ? '' : `<div class="qr klein">${qr(`${basis}&m=${s.claim}`)}<span>Quizmaster</span></div>`}
       <div class="qr">${qr(basis)}<span>Teams</span><small>of ga naar ${esc(location.host)}</small><span class="kamercode">${s.code}</span></div></div></div>`;
   },
-  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p>${s.ronde.doe || s.ronde.soort === 'allen' ? '' : `<p class="noot">Na het drukken heb je ${s.duur / 1000} seconden.${s.metAftrek ? ' Fout is 1 punt eraf.' : ''}</p>`}</div>`,
+  ronde: () => `${regel()}<div class="midden"><p class="voorwie">${{ k: 'Voor de kinderen', v: 'Voor de volwassenen' }[s.ronde.doel] ?? 'Voor iedereen'}</p><h1 class="rondenaam" style="--maat:${maat(s.ronde.naam, 58, 6.4)}">${esc(s.ronde.naam)}</h1><p class="intro">${esc(s.ronde.intro)}</p>${s.ronde.doe || s.ronde.soort === 'allen' ? (s.ronde.doe && s.metAftrek ? '<p class="noot">Niet geraden is 1 punt eraf.</p>' : '') : `<p class="noot">Na het drukken heb je ${s.duur / 1000} seconden.${s.metAftrek ? ' Fout is 1 punt eraf.' : ''}</p>`}</div>`,
   aftel: () => `${regel()}<div class="midden aftel"><p class="waarom">${s.vraag.nr === 1 ? 'Het eerste liedje komt eraan' : 'Het volgende liedje komt eraan'}</p><p class="cijfer" id="aftel">Klaar?</p><p class="intro">${esc(s.vraag.tekst)}</p>${hulp(s.vraag)}</div>`,
   open: () => {
     const v = s.vraag, namen = s.teams.filter(t => !s.geweest.includes(t.id)).map(t => esc(t.naam)), straf = s.gestraft.includes(s.geweest.at(-1));
@@ -204,12 +225,15 @@ const TONEEL = {
   // Doe-rondes: eerst uitleg, dan loopt de klok. Bij een groepsopdracht kiest de quizmaster daarna de winnaars.
   opdracht: () => {
     const v = s.vraag;
-    return v.doe === 'hints' ? metKlok('Nu aan de beurt', team(s.beurt).naam, 'Wijs één teamgenoot aan. Die krijgt bij de quizmaster te zien wat het is en beeldt het uit. Praten mag niet!', v.sec)
+    if (v.doe === 'teken') return metKlok('Nu aan de beurt', team(s.beurt).naam, v.gekozen ? 'De tekenaar weet wat het wordt. Potlood klaar?' : 'Wijs één tekenaar aan en geef die de telefoon. De rest raadt. Geen letters en geen cijfers!', v.sec);
+    if (!v.gekozen) return metKlok('Nu aan de beurt', team(s.beurt).naam, `Kies op de telefoon: gewoon is 1 punt, moeilijk is 3 punten.${s.metAftrek ? ' Niet geraden is 1 punt eraf.' : ''}`, v.sec);
+    return v.doe === 'hints' ? metKlok(v.niveau ? 'Moeilijk, voor 3 punten!' : 'Nu aan de beurt', team(s.beurt).naam, 'Wijs één teamgenoot aan. Die krijgt bij de quizmaster te zien wat het is en beeldt het uit. Praten mag niet!', v.sec)
       : metKlok('Voor alle teams, 5 punten', v.titel, esc(v.tekst), v.sec);
   },
   doen: () => {
     const v = s.vraag;
-    return v.doe === 'hints' ? metKlok(s.fase === 'tijdom' ? 'De tijd is om!' : 'Raden maar!', team(s.beurt).naam, esc(v.tekst)) : metKlok('Voor alle teams, 5 punten', v.titel, esc(v.tekst));
+    if (v.doe === 'teken') return tekenvel(`<p class="waarom">${s.fase === 'tijdom' ? 'De tijd is om!' : 'Raden maar!'}</p><p class="wie" style="font-size:${maat(team(s.beurt).naam, 22, 3.4)}">${esc(team(s.beurt).naam)}</p><div class="klok" id="klok">${zandloperSvg}<span class="tel" data-tel></span></div>`);
+    return v.doe === 'hints' ? metKlok(s.fase === 'tijdom' ? 'De tijd is om!' : v.niveau ? 'Raden maar, voor 3 punten!' : 'Raden maar!', team(s.beurt).naam, esc(v.tekst)) : metKlok('Voor alle teams, 5 punten', v.titel, esc(v.tekst));
   },
   oordeel: () => `${regel()}<div class="midden"><p class="waarom">Stop! De tijd is om.</p><p class="antwoord">${esc(s.vraag.titel)}</p><p class="noot">${esc(s.vraag.na)}</p><p class="uitslag">De quizmaster beslist wie de 5 punten krijgt.</p></div>`,
   antwoord: () => {
@@ -218,8 +242,9 @@ const TONEEL = {
     const uitslag = v.soort === 'allen' ? (!s.winnaars.length ? (v.schat ? 'Niemand heeft iets ingevuld.' : 'Niemand had het goed.') : v.schat ? `Het dichtst erbij: ${wint} met ${s.winnaars.map(id => getal(s.keuzes[id])).filter((x, i, a) => a.indexOf(x) === i).join(' en ')}. 2 punten!`
       : s.winnaars.length === s.teams.length && s.teams.length > 1 ? 'Iedereen had het goed! Allemaal een punt.' : `Goed! Een punt voor ${wint}.`)
       : v.doe === 'groep' ? (s.winnaars.length ? `${s.winst} punten voor ${wint}!` : 'Geen punten deze keer.')
-      : !t ? (v.doe ? 'Niet geraden. Geen punt deze keer.' : 'Geen punt deze keer.')
-        : v.doe ? `Geraden! Een punt voor ${wie}.` : v.tips ? `Goed! ${punten(s.winst)} voor ${wie}.` : v.max < 2 ? `Goed! Een punt voor ${wie}.` : s.winst === 2 ? `Allebei goed! 2 punten voor ${wie}.` : `Eén van de twee goed. 1 punt voor ${wie}.`;
+      : !t ? (s.gestraft.length && v.doe ? `Niet geraden. 1 punt eraf voor ${esc(team(s.gestraft[0])?.naam)}.` : v.doe ? 'Niet geraden. Geen punt deze keer.' : 'Geen punt deze keer.')
+        : v.doe ? `Geraden! ${s.winst === 1 ? 'Een punt' : punten(s.winst)} voor ${wie}.` : v.tips ? `Goed! ${punten(s.winst)} voor ${wie}.` : v.max < 2 ? `Goed! Een punt voor ${wie}.` : s.winst === 2 ? `Allebei goed! 2 punten voor ${wie}.` : `Eén van de twee goed. 1 punt voor ${wie}.`;
+    if (v.doe === 'teken') return tekenvel(`<p class="waarom">Het was</p><p class="antwoord" style="font-size:${maat(v.antwoord, 24, 4.2)}">${esc(v.antwoord)}</p><p class="uitslag">${uitslag}</p>`);
     return `${regel()}<div class="midden"><p class="oudevraag">${v.emoji ?? ''} ${v.doe === 'groep' ? 'Groepsopdracht' : esc(v.tekst)}</p><p class="antwoord${langer(v.antwoord, 24)}">${esc(v.antwoord)}</p>${v.noot && !v.doe ? `<p class="noot">${esc(v.noot)}</p>` : ''}
       <p class="uitslag">${uitslag}</p></div>`;
   },
@@ -243,15 +268,16 @@ function pasIn(el) {
 
 function teken() {
   const el = document.getElementById('toneel');
+  if (s.fase === 'opdracht') tekening = { i: null, lijnen: [] }; // elke beurt begint op een leeg vel, ook na een pauze
   const vlak = s.beurt ? kleur(s.beurt) : s.goedTeam ? kleur(s.goedTeam) : s.fase === 'antwoord' && s.winnaars.length === 1 ? kleur(s.winnaars[0]) : ['opdracht', 'doen', 'oordeel'].includes(s.fase) ? 'var(--papier)' : '';
   // Alleen opnieuw tekenen als er iets op het toneel verandert, zodat animaties niet haperen.
-  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.rustig, s.teams.map(t => t.naam)]);
+  const nu = JSON.stringify([s.code, s.fase, s.i, s.beurt, s.geweest, s.goedTeam, s.fase === 'lobby' && [s.meester, s.claim, s.tussen], s.fase === 'open' && [s.speelt, !!s.fragment], s.fase === 'einde' && s.teams, s.fase === 'antwoord' && [s.winst, s.winnaars], s.vraag?.titel, s.vraag?.tekst, s.vraag?.getoond, s.vraag?.gekozen, s.vraag?.niveau, s.rustig, s.teams.map(t => t.naam)]);
   if (nu !== getekend) {
     getekend = nu; stopVuurwerk();
     el.classList.remove('kleur'); void el.offsetWidth;
     el.classList.toggle('kleur', !!vlak);
     el.style.setProperty('--vlak', vlak || 'var(--nacht)');
-    el.innerHTML = TONEEL[s.fase](); pasIn(el);
+    el.innerHTML = TONEEL[s.fase](); pasIn(el); hangOp();
     const feest = document.getElementById('feest'); if (feest) { if (s.rustig) confetti(feest, 0, true); else stopVuurwerk = vuurwerk(feest); }
   }
   // Naam en punten staan naast elkaar. Wordt de naam dan te klein om te lezen, dan komen de punten eronder.

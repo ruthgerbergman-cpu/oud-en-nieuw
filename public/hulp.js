@@ -56,7 +56,7 @@ function vernieuwt(versie) {
 }
 
 // Verbinding die zichzelf herstelt. hallo() levert het eerste bericht. bijwerken: mag de pagina zichzelf vernieuwen?
-export function verbind({ hallo, staat, nee, kamer, dicht, bijwerken = true }) {
+export function verbind({ hallo, staat, nee, kamer, dicht, overig, bijwerken = true }) {
   let ws, gestopt = false, poging = 0, laatst = 0, gevraagd = 0, begonnen = 0, balk;
   const toonBalk = aan => {
     if (aan && !balk) { balk = document.createElement('div'); balk.className = 'verbroken'; balk.textContent = 'Verbinding kwijt. We proberen het opnieuw.'; document.body.append(balk); }
@@ -74,6 +74,7 @@ export function verbind({ hallo, staat, nee, kamer, dicht, bijwerken = true }) {
       if (b.t === 'staat') { if (bijwerken && vernieuwt(b.s.versie)) return; poging = 0; toonBalk(false); b.s.eind = b.s.rest == null ? null : performance.now() + b.s.rest; staat(b.s); }
       else if (b.t === 'kamer') kamer?.(b);
       else if (b.t === 'nee') nee?.(b);
+      else overig?.(b);
     };
     deze.onclose = e => {
       if (gestopt || deze !== ws) return;

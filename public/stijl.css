@@ -228,3 +228,53 @@ details[open] { display: grid; gap: .7rem; }
 /* Rustig beeld: geen bewegende effecten op de tv, voor een draadloze verbinding die anders blokkerig wordt. */
 .rustig *, .rustig *::before { animation: none !important; }
 .rustig .golf i { height: 45%; } .rustig .golf i:nth-child(2n) { height: 75%; } .rustig .golf i:nth-child(3n) { height: 100%; }
+
+/* Teken het!: het vel op de telefoon en op de tv */
+.vel { background: #fffdf6; border-radius: .9rem; aspect-ratio: 1; display: block; touch-action: none; }
+.team.tekent { padding: max(.6rem, env(safe-area-inset-top)) .8rem max(.6rem, env(safe-area-inset-bottom)); }
+.team.tekent header b { font-size: 1.6rem; }
+.team.tekent main { gap: .6rem; align-content: start; padding-top: .3rem; -webkit-touch-callout: none; }
+.team.tekent footer { display: none; }
+.team.tekent .vel { width: min(94vw, calc(100dvh - 15.5rem)); }
+.tekenkop { width: min(94vw, calc(100dvh - 15.5rem)); min-width: 15rem; display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+.team .tekenkop .tel { font-size: 2.4rem; }
+.tekenkop .knop { padding: .3rem 1rem; min-height: 2.6rem; }
+#woord { touch-action: manipulation; overflow-wrap: anywhere; min-width: 0; line-height: 1.15; }
+#woord.open { background: var(--papier); border-color: var(--papier); color: var(--inkt); }
+.team main > #woord { font-size: 1.5rem; min-height: 5rem; padding: 1rem 1.4rem; max-width: 88vw; color: var(--papier); }
+.team main > #woord.open { color: var(--inkt); font-size: 1.9rem; }
+.doos { width: min(94vw, 26rem); display: grid; gap: .6rem; }
+.gerei { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .5rem; }
+.gerei button { min-height: 3.3rem; display: flex; align-items: center; justify-content: center; gap: .4rem; border-radius: .8rem; background: var(--papier); color: var(--inkt); border: .25rem solid transparent; font-weight: 800; }
+.gerei svg { width: 1.7rem; height: 1.7rem; flex: none; }
+.gerei button[aria-pressed="true"] { border-color: var(--vonk); box-shadow: 0 0 0 .2rem var(--nacht), 0 0 0 .4rem var(--vonk); }
+.gerei [data-leeg] { background: var(--paneel); color: var(--papier); }
+.kleuren { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+.kleuren button { height: 2.9rem; border-radius: .8rem; background: var(--k); border: .2rem solid var(--papier); }
+.kleuren button[aria-pressed="true"] { box-shadow: 0 0 0 .2rem var(--nacht), 0 0 0 .45rem var(--vonk); }
+/* Telefoon gekanteld: het vel links over de hele hoogte, het gereedschap ernaast. */
+@media (orientation: landscape) and (max-height: 32rem) {
+  .team main h1 { font-size: 1.9rem; }
+  .team.tekent main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 1rem; align-items: start; }
+  .team.tekent .vel { width: calc(100dvh - 4.6rem); grid-row: 1 / 3; }
+  .team.tekent .tekenkop, .team.tekent .doos { width: 100%; min-width: 0; grid-column: 2; }
+  .team.tekent header b { font-size: 1.3rem; }
+}
+.tekenvlak { flex: 1; min-height: 0; display: flex; gap: 2.5rem; align-items: center; margin-top: .6rem; }
+.tekenvlak .vel { flex: none; border: .25rem solid var(--inkt); }
+.naast { flex: 1; min-width: 0; display: grid; gap: .8rem; justify-items: start; }
+.naast .klok { grid-auto-flow: column; align-items: center; gap: 1.5rem; }
+.naast .klok svg { height: 10rem; }
+.naast .antwoord { overflow-wrap: anywhere; }
+.meester form { display: grid; gap: .5rem; }
+.meester form .rij { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.meester form input { min-height: 3.2rem; min-width: 0; border-radius: .8rem; border: 2px solid var(--lijn); background: var(--nacht); padding: .6rem .9rem; font-weight: 600; }
+.woorden h3 { color: var(--vonk); font-size: 1rem; }
+.woordrij { display: flex; flex-wrap: wrap; gap: .5rem; }
+.woordrij button { min-height: 2.75rem; padding: .5rem .9rem; border-radius: .7rem; background: var(--nacht); border: 2px solid var(--lijn); font-weight: 600; text-align: left; }
+.woordrij .al { text-decoration: line-through; color: var(--mist); }
+
+/* Hints: gewoon of moeilijk */
+.durf { width: min(88vw, 26rem); display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.durf button { min-height: 8rem; display: grid; place-content: center; gap: .4rem; border-radius: 1rem; background: var(--nacht); color: var(--papier); font-weight: 800; font-size: 1.35rem; }
+.durf b { font-family: var(--kop); font-weight: 400; font-size: 1.6rem; color: var(--vonk); }
